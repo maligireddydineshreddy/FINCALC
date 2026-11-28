@@ -1249,7 +1249,7 @@ function calcInterest() {
 
   const {years, months, days} = calcPeriod(new Date(givenVal), new Date(returnVal));
   const isNeg2 = years<0 || (years===0&&months<0) || (years===0&&months===0&&days<0);
-  const valid = P>=100 && rate>0 && !isNeg2;
+  const valid = P>0 && rate>0 && !isNeg2;
   setHidden('int-result-card',!valid); setHidden('int-breakdown',!valid); setHidden('int-placeholder',valid);
   if (!valid) return;
 
