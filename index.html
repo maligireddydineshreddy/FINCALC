@@ -301,6 +301,79 @@ body::before {
 .tile-value.positive { color: var(--positive); }
 .tile-value.warning { color: var(--warning); }
 
+/* ── Multi Interest Tab ───────────────────── */
+.multi-entry {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.multi-entry-top { display: flex; align-items: center; gap: 8px; }
+.multi-name {
+  flex: 1;
+  background: none;
+  border: none;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--fg);
+  outline: none;
+  font-family: inherit;
+  min-width: 0;
+}
+.multi-name::placeholder { color: var(--fg-muted); }
+.multi-remove {
+  background: none;
+  border: none;
+  color: var(--fg-muted);
+  cursor: pointer;
+  font-size: 20px;
+  line-height: 1;
+  padding: 2px 4px;
+  flex-shrink: 0;
+}
+.multi-remove:hover { color: var(--warning); }
+.multi-entry-mid { display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: end; }
+.multi-entry-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.multi-date-label { font-size: 11px; color: var(--fg-muted); margin-bottom: 4px; font-weight: 500; }
+.multi-date-input {
+  width: 100%;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 10px;
+  font-size: 13px;
+  color: var(--fg);
+  font-family: inherit;
+  outline: none;
+  box-sizing: border-box;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.multi-date-input:focus { border-color: var(--accent); }
+.multi-divider { height: 1px; background: var(--border); margin: 2px -16px; }
+.multi-result { display: flex; gap: 20px; flex-wrap: wrap; }
+.multi-result-item { display: flex; flex-direction: column; gap: 2px; }
+.multi-result-label { font-size: 10px; color: var(--fg-muted); font-weight: 500; text-transform: uppercase; letter-spacing: .4px; }
+.multi-result-val { font-size: 14px; font-weight: 500; color: var(--fg); font-variant-numeric: tabular-nums; word-break: break-all; }
+.multi-result-val.positive { color: var(--positive); }
+.multi-add-btn {
+  display: flex; align-items: center; justify-content: center;
+  gap: 6px; padding: 14px;
+  font-size: 14px; font-weight: 500; color: var(--accent);
+  background: var(--surface);
+  border: 1.5px dashed var(--border);
+  border-radius: var(--radius);
+  cursor: pointer; width: 100%;
+  transition: border-color .15s;
+  font-family: inherit;
+}
+.multi-add-btn:hover { border-color: var(--accent); }
+.multi-summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.multi-sum-item { display: flex; flex-direction: column; gap: 4px; }
+
 .duration-pill {
   display: inline-flex;
   align-items: center;
@@ -698,6 +771,7 @@ body::before {
     <button class="tab-btn active" data-tab="interest">Interest</button>
     <button class="tab-btn" data-tab="emi">EMI</button>
     <button class="tab-btn" data-tab="loan">Loan Compare</button>
+    <button class="tab-btn" data-tab="multi">Multi</button>
   </div>
 </nav>
 
@@ -931,6 +1005,28 @@ body::before {
       </div>
     </div>
     <div id="loan-placeholder" class="card" style="text-align:center;padding:28px 20px;color:var(--fg-muted);font-size:13px;">Enter both loans above to compare</div>
+  </div>
+
+  <div class="tab-panel" id="tab-multi">
+    <div id="multi-list" style="display:flex;flex-direction:column;gap:12px;"></div>
+    <button class="multi-add-btn" id="multi-add-btn">+ Add Borrower</button>
+    <div class="card" id="multi-summary" hidden>
+      <div style="font-size:11px;font-weight:600;color:var(--fg-muted);margin-bottom:12px;text-transform:uppercase;letter-spacing:.5px;">Summary</div>
+      <div class="multi-summary-grid">
+        <div class="multi-sum-item">
+          <div class="tile-label">Total Principal</div>
+          <div class="tile-value accent" id="multi-sum-p">—</div>
+        </div>
+        <div class="multi-sum-item">
+          <div class="tile-label">Total Interest</div>
+          <div class="tile-value positive" id="multi-sum-i">—</div>
+        </div>
+        <div class="multi-sum-item">
+          <div class="tile-label">Total Amount</div>
+          <div class="tile-value" id="multi-sum-t">—</div>
+        </div>
+      </div>
+    </div>
   </div>
 
 </main>
@@ -1368,6 +1464,118 @@ function calcLoanCompare() {
 }
 
 document.getElementById('loan-calc-btn').addEventListener('click', calcLoanCompare);
+
+// ── Multi Interest ─────────────────────────
+let multiId = 0;
+const multiResults = {};
+
+function multiCalcRow(id) {
+  const P = parseFloat((document.getElementById('mr-p-'+id).value||'').replace(/,/g,'')) || 0;
+  const rate = parseFloat(document.getElementById('mr-rate-'+id).value) || 0;
+  const fromVal = document.getElementById('mr-from-'+id).value;
+  const toVal   = document.getElementById('mr-to-'+id).value;
+  const durEl = document.getElementById('mr-dur-'+id);
+  const intEl = document.getElementById('mr-int-'+id);
+  const totEl = document.getElementById('mr-tot-'+id);
+
+  if (!P || !rate || !fromVal || !toVal) {
+    durEl.textContent = '—'; intEl.textContent = '—'; totEl.textContent = '—';
+    delete multiResults[id]; updateMultiSummary(); return;
+  }
+  const d1 = new Date(fromVal), d2 = new Date(toVal);
+  if (d2 <= d1) {
+    durEl.textContent = 'Invalid'; intEl.textContent = '—'; totEl.textContent = '—';
+    delete multiResults[id]; updateMultiSummary(); return;
+  }
+  const {years, months, days} = calcPeriod(d1, d2);
+  const M = Math.floor(P / 100) * rate;
+  const interest = roundHalfUp((years*12 + months) * M + days * M / 30);
+  const total = P + interest;
+
+  const parts = [];
+  if (years)  parts.push(years  + ' yr');
+  if (months) parts.push(months + ' mo');
+  if (days)   parts.push(days   + ' d');
+  durEl.textContent = parts.length ? parts.join(' ') : '0 d';
+  intEl.textContent = fmt(interest);
+  totEl.textContent = fmt(total);
+  multiResults[id] = {P, interest, total};
+  updateMultiSummary();
+}
+
+function updateMultiSummary() {
+  const entries = document.querySelectorAll('.multi-entry');
+  let sumP=0, sumI=0, sumT=0, count=0;
+  entries.forEach(e => {
+    const r = multiResults[e.dataset.id];
+    if (r && r.P > 0) { sumP+=r.P; sumI+=r.interest; sumT+=r.total; count++; }
+  });
+  const summary = document.getElementById('multi-summary');
+  if (count >= 1) {
+    summary.hidden = false;
+    document.getElementById('multi-sum-p').textContent = fmt(sumP);
+    document.getElementById('multi-sum-i').textContent = fmt(sumI);
+    document.getElementById('multi-sum-t').textContent = fmt(sumT);
+  } else {
+    summary.hidden = true;
+  }
+}
+
+function addMultiRow() {
+  const id = ++multiId;
+  const list = document.getElementById('multi-list');
+  const div = document.createElement('div');
+  div.className = 'multi-entry';
+  div.dataset.id = id;
+  div.innerHTML = `
+    <div class="multi-entry-top">
+      <input class="multi-name" id="mr-name-${id}" type="text" placeholder="Borrower name (optional)" autocomplete="off">
+      <button class="multi-remove" onclick="removeMultiRow(${id})" title="Remove">&times;</button>
+    </div>
+    <div class="multi-entry-mid">
+      <div class="field">
+        <label class="field-label" for="mr-p-${id}">Principal</label>
+        <div class="input-wrap"><span class="input-prefix">₹</span><input class="text-input has-prefix" type="text" id="mr-p-${id}" inputmode="numeric" autocomplete="off" placeholder="0"></div>
+      </div>
+      <div class="field">
+        <label class="field-label" for="mr-rate-${id}">Rate</label>
+        <div class="input-wrap"><input class="text-input has-suffix" type="number" id="mr-rate-${id}" value="2" min="0" step="0.5" style="width:100%;"><span class="input-suffix">%/mo</span></div>
+      </div>
+    </div>
+    <div class="multi-entry-dates">
+      <div>
+        <div class="multi-date-label">Given Date</div>
+        <input class="multi-date-input" type="date" id="mr-from-${id}">
+      </div>
+      <div>
+        <div class="multi-date-label">Return Date</div>
+        <input class="multi-date-input" type="date" id="mr-to-${id}">
+      </div>
+    </div>
+    <div class="multi-divider"></div>
+    <div class="multi-result">
+      <div class="multi-result-item"><div class="multi-result-label">Duration</div><div class="multi-result-val" id="mr-dur-${id}">—</div></div>
+      <div class="multi-result-item"><div class="multi-result-label">Interest</div><div class="multi-result-val positive" id="mr-int-${id}">—</div></div>
+      <div class="multi-result-item"><div class="multi-result-label">Total</div><div class="multi-result-val" id="mr-tot-${id}">—</div></div>
+    </div>`;
+  list.appendChild(div);
+  attachCommaInput('mr-p-'+id);
+  ['mr-p-'+id,'mr-rate-'+id,'mr-from-'+id,'mr-to-'+id].forEach(eid => {
+    const el = document.getElementById(eid);
+    el.addEventListener('input',  () => multiCalcRow(id));
+    el.addEventListener('change', () => multiCalcRow(id));
+  });
+}
+
+function removeMultiRow(id) {
+  const entry = document.querySelector('.multi-entry[data-id="'+id+'"]');
+  if (entry) entry.remove();
+  delete multiResults[id];
+  updateMultiSummary();
+}
+
+document.getElementById('multi-add-btn').addEventListener('click', addMultiRow);
+addMultiRow(); // start with one empty row
 </script>
 </body>
 </html>
