@@ -383,6 +383,11 @@ body::before {
 
 /* ── Udhari tab extensions ───────────────────── */
 .udhari-loan-heading { font-size: 15px; font-weight: 700; color: var(--fg); flex: 1; }
+.udhari-mode-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.udhari-mode-row .toggle-opt { padding: 6px 14px; font-size: 12px; }
+.udhari-period-label { font-size: 12px; color: var(--fg-muted); }
+.udhari-period-group { display: flex; align-items: center; gap: 8px; }
+.udhari-period-group[hidden] { display: none !important; }
 .udhari-repayments { }
 .udhari-rep-row {
   padding: 12px 16px;
@@ -1553,15 +1558,42 @@ function udhariSettle() {
   return document.getElementById('multi-settle').value || todayStr;
 }
 
+// Same rules as the Interest tab with fractions and exemption off
+function loanInterest(P, rate, d1, d2, type, period) {
+  const {years, months, days} = calcPeriod(d1, d2);
+  const allMonths = years*12 + months;
+  if (type !== 'compound' || allMonths < period) {
+    const M = monthlyM(P, rate, false);
+    return roundHalfUp(allMonths*M + days*M/30);
+  }
+  let count = period === 12 ? years : Math.floor(allMonths/period);
+  const rem = period === 12 ? months : allMonths % period;
+  let A = P;
+  while (count > 0) { A += monthlyM(A, rate, false) * period; count--; }
+  const M = monthlyM(A, rate, false);
+  return roundHalfUp(A + rem*M + days*M/30 - P);
+}
+
+function udhariSetType(lid, type) {
+  udhariLoans[lid].type = type;
+  document.querySelectorAll(`#udhari-loan-${lid} [data-mode]`).forEach(b => b.classList.toggle('active', b.dataset.mode === type));
+  document.getElementById('ul-period-'+lid).hidden = type !== 'compound';
+  refreshLoan(lid);
+}
+
+function udhariSetPeriod(lid, period) {
+  udhariLoans[lid].period = period;
+  document.querySelectorAll(`#ul-period-${lid} [data-lperiod]`).forEach(b => b.classList.toggle('active', +b.dataset.lperiod === period));
+  refreshLoan(lid);
+}
+
 function calcUdhariLoan(lid) {
   const d = udhariLoans[lid];
   if (!d || !d.P || !d.rate || !d.fromVal) return null;
   const toVal = udhariSettle();
   const d1 = new Date(d.fromVal), d2 = new Date(toVal);
   if (d2 <= d1) return null;
-  const {years, months, days} = calcPeriod(d1, d2);
-  const M = Math.floor(d.P/100) * d.rate;
-  const interest = roundHalfUp((years*12+months)*M + days*M/30);
+  const interest = loanInterest(d.P, d.rate, d1, d2, d.type, d.period);
   const totalDays = Math.round((d2-d1)/86400000);
   const reps = [];
   let totalRepaid=0, totalRepayInt=0;
@@ -1569,15 +1601,13 @@ function calcUdhariLoan(lid) {
     if (!rep.amount || !rep.date) return;
     const dRep = new Date(rep.date);
     if (dRep <= d1) return;
-    const {years:ry, months:rm, days:rd} = calcPeriod(d1, dRep);
-    const repM = Math.floor(rep.amount/100)*d.rate;
-    const repInt = roundHalfUp((ry*12+rm)*repM + rd*repM/30);
+    const repInt = loanInterest(rep.amount, d.rate, d1, dRep, d.type, d.period);
     const dDays = Math.round((dRep-d1)/86400000);
     reps.push({rid, amount:rep.amount, date:rep.date, interest:repInt, total:rep.amount+repInt, dDays});
     totalRepaid += rep.amount; totalRepayInt += repInt;
   });
   reps.sort((a,b)=>a.date.localeCompare(b.date));
-  return {P:d.P, rate:d.rate, fromVal:d.fromVal, interest, totalDays, reps, totalRepaid, totalRepayInt};
+  return {P:d.P, rate:d.rate, type:d.type, period:d.period, fromVal:d.fromVal, interest, totalDays, reps, totalRepaid, totalRepayInt};
 }
 
 function refreshLoan(lid) {
@@ -1628,7 +1658,7 @@ function renumberRepayments(lid, loanNum) {
 
 function udhariAddLoan() {
   const lid = ++udhariLoanId;
-  udhariLoans[lid] = {P:0, rate:2, fromVal:'', repayments:{}};
+  udhariLoans[lid] = {P:0, rate:2, type:'simple', period:12, fromVal:'', repayments:{}};
   const list = document.getElementById('udhari-loan-list');
   const loanNum = list.querySelectorAll('.udhari-loan').length+1;
   const div = document.createElement('div');
@@ -1652,6 +1682,21 @@ function udhariAddLoan() {
           <div class="input-wrap"><input class="text-input has-suffix" type="number" id="ul-rate-${lid}" value="2" min="0" step="0.5" style="width:100%;"><span class="input-suffix">%/mo</span></div>
         </div>
         <div></div>
+      </div>
+      <div class="udhari-mode-row">
+        <div class="toggle-wrap">
+          <button class="toggle-opt active" data-mode="simple" onclick="udhariSetType(${lid},'simple')">Simple</button>
+          <button class="toggle-opt" data-mode="compound" onclick="udhariSetType(${lid},'compound')">Compound</button>
+        </div>
+        <div class="udhari-period-group" id="ul-period-${lid}" hidden>
+          <span class="udhari-period-label">every</span>
+          <div class="toggle-wrap">
+            <button class="toggle-opt" data-lperiod="1" onclick="udhariSetPeriod(${lid},1)">1 m</button>
+            <button class="toggle-opt" data-lperiod="3" onclick="udhariSetPeriod(${lid},3)">3 m</button>
+            <button class="toggle-opt" data-lperiod="6" onclick="udhariSetPeriod(${lid},6)">6 m</button>
+            <button class="toggle-opt active" data-lperiod="12" onclick="udhariSetPeriod(${lid},12)">12 m</button>
+          </div>
+        </div>
       </div>
       <div class="field">
         <div class="field-label">Given Date</div>
@@ -1798,7 +1843,7 @@ function buildBillHtml(autoPrint) {
       <div class="item">
         <div class="ln head"><span class="no">${n}.</span><span class="lb">Loan given</span><span class="am">${fmt(r.P)}</span></div>
         <div class="meta">${billDate(r.fromVal)}</div>
-        <div class="meta">${r.rate}% per month · simple</div>
+        <div class="meta">${r.rate}% per month · ${r.type === 'compound' ? ({1:'compounded monthly',3:'compounded every 3 months',6:'compounded every 6 months',12:'compounded yearly'})[r.period] : 'simple'}</div>
         <div class="ln"><span class="lb">Interest (${r.totalDays} days)</span><span class="am">${fmt(r.interest)}</span></div>
         <div class="ln strong"><span class="lb">Total</span><span class="am">${fmt(r.P + r.interest)}</span></div>
       </div>`;
