@@ -302,64 +302,72 @@ body::before {
 .tile-value.warning { color: var(--warning); }
 
 /* ── Multi Interest Tab ───────────────────── */
-.multi-entry {
+.multi-borrower {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  border-radius: var(--radius);
+  overflow: hidden;
 }
-.multi-entry-top { display: flex; align-items: center; gap: 8px; }
+.multi-borrower-header {
+  display: flex; align-items: center; gap: 8px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
 .multi-name {
-  flex: 1;
-  background: none;
-  border: none;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--fg);
-  outline: none;
+  flex: 1; min-width: 0;
+  background: none; border: none;
+  font-size: 15px; font-weight: 600;
+  color: var(--fg); outline: none;
   font-family: inherit;
-  min-width: 0;
 }
-.multi-name::placeholder { color: var(--fg-muted); }
-.multi-remove {
-  background: none;
-  border: none;
-  color: var(--fg-muted);
-  cursor: pointer;
-  font-size: 20px;
-  line-height: 1;
-  padding: 2px 4px;
-  flex-shrink: 0;
-}
-.multi-remove:hover { color: var(--warning); }
-.multi-entry-mid { display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: end; }
-.multi-entry-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.multi-date-label { font-size: 11px; color: var(--fg-muted); margin-bottom: 4px; font-weight: 500; }
-.multi-date-input {
-  width: 100%;
-  background: var(--surface-raised);
-  border: 1px solid var(--border);
+.multi-name::placeholder { color: var(--fg-muted); font-weight: 400; }
+.multi-add-loan-btn {
+  background: none; border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  padding: 10px 10px;
-  font-size: 13px;
-  color: var(--fg);
-  font-family: inherit;
-  outline: none;
-  box-sizing: border-box;
-  appearance: none;
-  -webkit-appearance: none;
+  color: var(--accent); font-size: 12px; font-weight: 600;
+  padding: 5px 10px; cursor: pointer; white-space: nowrap;
+  font-family: inherit; transition: background .15s;
 }
-.multi-date-input:focus { border-color: var(--accent); }
-.multi-divider { height: 1px; background: var(--border); margin: 2px -16px; }
-.multi-result { display: flex; gap: 20px; flex-wrap: wrap; }
-.multi-result-item { display: flex; flex-direction: column; gap: 2px; }
-.multi-result-label { font-size: 10px; color: var(--fg-muted); font-weight: 500; text-transform: uppercase; letter-spacing: .4px; }
-.multi-result-val { font-size: 14px; font-weight: 500; color: var(--fg); font-variant-numeric: tabular-nums; word-break: break-all; }
-.multi-result-val.positive { color: var(--positive); }
-.multi-add-btn {
+.multi-add-loan-btn:hover { background: var(--surface-raised); }
+.multi-remove-bor {
+  background: none; border: none;
+  color: var(--fg-muted); cursor: pointer;
+  font-size: 20px; line-height: 1; padding: 2px 4px; flex-shrink: 0;
+}
+.multi-remove-bor:hover { color: var(--warning); }
+.multi-loan-row {
+  padding: 14px 16px;
+  border-top: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.multi-loan-top { display: grid; grid-template-columns: 1fr 100px auto; gap: 8px; align-items: end; }
+.multi-loan-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.multi-remove-loan {
+  background: none; border: none;
+  color: var(--fg-muted); cursor: pointer;
+  font-size: 18px; line-height: 1; padding: 0 4px; align-self: center;
+}
+.multi-remove-loan:hover { color: var(--warning); }
+.multi-loan-result {
+  display: flex; gap: 16px; flex-wrap: wrap;
+  padding-top: 10px; border-top: 1px dashed var(--border);
+}
+.multi-res-item { display: flex; flex-direction: column; gap: 2px; }
+.multi-res-label { font-size: 10px; color: var(--fg-muted); font-weight: 500; text-transform: uppercase; letter-spacing: .4px; }
+.multi-res-val { font-size: 14px; font-weight: 500; color: var(--fg); font-variant-numeric: tabular-nums; word-break: break-all; }
+.multi-res-val.positive { color: var(--positive); }
+.multi-borrower-total {
+  display: flex; gap: 20px; flex-wrap: wrap;
+  padding: 12px 16px;
+  background: var(--surface-raised);
+  border-top: 1px solid var(--border);
+}
+.multi-bor-sum-item { display: flex; flex-direction: column; gap: 2px; }
+.multi-bor-sum-label { font-size: 10px; color: var(--fg-muted); font-weight: 500; text-transform: uppercase; letter-spacing: .4px; }
+.multi-bor-sum-val { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; word-break: break-all; color: var(--fg); }
+.multi-bor-sum-val.accent { color: var(--accent); }
+.multi-bor-sum-val.positive { color: var(--positive); }
+.multi-add-bor-btn {
   display: flex; align-items: center; justify-content: center;
   gap: 6px; padding: 14px;
   font-size: 14px; font-weight: 500; color: var(--accent);
@@ -367,10 +375,9 @@ body::before {
   border: 1.5px dashed var(--border);
   border-radius: var(--radius);
   cursor: pointer; width: 100%;
-  transition: border-color .15s;
-  font-family: inherit;
+  transition: border-color .15s; font-family: inherit;
 }
-.multi-add-btn:hover { border-color: var(--accent); }
+.multi-add-bor-btn:hover { border-color: var(--accent); }
 .multi-summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .multi-sum-item { display: flex; flex-direction: column; gap: 4px; }
 
@@ -855,7 +862,7 @@ body::before {
         <div class="field-row">
           <div class="field">
             <div class="field-label">Given Date</div>
-            <button class="date-btn" id="int-given-btn" onclick="openPicker('given')">
+            <button class="date-btn" id="int-given-btn" onclick="openPicker('int-given','Given Date')">
               <span>Select date</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             </button>
@@ -863,7 +870,7 @@ body::before {
           </div>
           <div class="field">
             <div class="field-label">Return Date</div>
-            <button class="date-btn" id="int-return-btn" onclick="openPicker('return')">
+            <button class="date-btn" id="int-return-btn" onclick="openPicker('int-return','Return Date')">
               <span>Select date</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             </button>
@@ -1008,22 +1015,22 @@ body::before {
   </div>
 
   <div class="tab-panel" id="tab-multi">
-    <div id="multi-list" style="display:flex;flex-direction:column;gap:12px;"></div>
-    <button class="multi-add-btn" id="multi-add-btn">+ Add Borrower</button>
-    <div class="card" id="multi-summary" hidden>
-      <div style="font-size:11px;font-weight:600;color:var(--fg-muted);margin-bottom:12px;text-transform:uppercase;letter-spacing:.5px;">Summary</div>
+    <div id="multi-borrower-list" style="display:flex;flex-direction:column;gap:14px;"></div>
+    <button class="multi-add-bor-btn" id="multi-add-bor-btn">+ Add Borrower</button>
+    <div class="card" id="multi-grand-summary" hidden>
+      <div style="font-size:11px;font-weight:600;color:var(--fg-muted);margin-bottom:12px;text-transform:uppercase;letter-spacing:.5px;">Grand Total</div>
       <div class="multi-summary-grid">
         <div class="multi-sum-item">
           <div class="tile-label">Total Principal</div>
-          <div class="tile-value accent" id="multi-sum-p">—</div>
+          <div class="tile-value accent" id="multi-grand-p">—</div>
         </div>
         <div class="multi-sum-item">
           <div class="tile-label">Total Interest</div>
-          <div class="tile-value positive" id="multi-sum-i">—</div>
+          <div class="tile-value positive" id="multi-grand-i">—</div>
         </div>
         <div class="multi-sum-item">
-          <div class="tile-label">Total Amount</div>
-          <div class="tile-value" id="multi-sum-t">—</div>
+          <div class="tile-label">Grand Total</div>
+          <div class="tile-value" id="multi-grand-t">—</div>
         </div>
       </div>
     </div>
@@ -1138,7 +1145,7 @@ const YEAR_END = CUR_YEAR + 30;
 const dayCol = document.getElementById('picker-day');
 const moCol = document.getElementById('picker-month');
 const yrCol = document.getElementById('picker-year');
-let pickerTarget = null;
+let pickerTarget = null, pickerOnSave = null;
 
 function spacer() { const d = document.createElement('div'); d.className = 'picker-item picker-spacer'; return d; }
 
@@ -1168,16 +1175,17 @@ snapCol(dayCol); snapCol(moCol); snapCol(yrCol);
 
 function formatDisplay(d, m, y) { return `${String(d).padStart(2,'0')} ${MONTHS[m]} ${y}`; }
 
-function openPicker(target) {
-  pickerTarget = target;
-  const val = document.getElementById('int-' + target).value;
+function openPicker(fieldId, title, onSave) {
+  pickerTarget = fieldId;
+  pickerOnSave = onSave || null;
+  const val = document.getElementById(fieldId).value;
   let d, m, y;
   if (val) { const p = val.split('-'); y=parseInt(p[0]); m=parseInt(p[1])-1; d=parseInt(p[2]); }
   else { const now = new Date(); y=now.getFullYear(); m=now.getMonth(); d=now.getDate(); }
   buildCol(dayCol, Array.from({length:31},(_,i)=>String(i+1).padStart(2,'0')));
   buildCol(moCol, MONTHS);
   buildCol(yrCol, Array.from({length:YEAR_END-YEAR_START+1},(_,i)=>String(YEAR_START+i)));
-  document.getElementById('picker-title').textContent = target==='given' ? 'Given Date' : 'Return Date';
+  document.getElementById('picker-title').textContent = title || 'Select Date';
   const overlay = document.getElementById('picker-overlay');
   overlay.hidden = false;
   requestAnimationFrame(() => {
@@ -1194,10 +1202,11 @@ function closePicker(save) {
     const m=Math.max(0,Math.min(11,getIdx(moCol)));
     const y=Math.max(YEAR_START,Math.min(YEAR_END,YEAR_START+getIdx(yrCol)));
     const dateStr = `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
-    document.getElementById('int-'+pickerTarget).value = dateStr;
-    const btn = document.getElementById('int-'+pickerTarget+'-btn');
+    document.getElementById(pickerTarget).value = dateStr;
+    const btn = document.getElementById(pickerTarget+'-btn');
     btn.querySelector('span').textContent = formatDisplay(d,m,y);
     btn.classList.add('has-value');
+    if (pickerOnSave) pickerOnSave();
   }
   const overlay = document.getElementById('picker-overlay');
   overlay.classList.remove('open');
@@ -1466,116 +1475,151 @@ function calcLoanCompare() {
 document.getElementById('loan-calc-btn').addEventListener('click', calcLoanCompare);
 
 // ── Multi Interest ─────────────────────────
-let multiId = 0;
-const multiResults = {};
+let multiBorId = 0, multiLoanId = 0;
+const multiLoanResults = {};
+const CAL_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`;
 
-function multiCalcRow(id) {
-  const P = parseFloat((document.getElementById('mr-p-'+id).value||'').replace(/,/g,'')) || 0;
-  const rate = parseFloat(document.getElementById('mr-rate-'+id).value) || 0;
-  const fromVal = document.getElementById('mr-from-'+id).value;
-  const toVal   = document.getElementById('mr-to-'+id).value;
-  const durEl = document.getElementById('mr-dur-'+id);
-  const intEl = document.getElementById('mr-int-'+id);
-  const totEl = document.getElementById('mr-tot-'+id);
+function multiCalcLoan(lid, bid) {
+  const P = parseFloat((document.getElementById('ml-p-'+lid).value||'').replace(/,/g,'')) || 0;
+  const rate = parseFloat(document.getElementById('ml-rate-'+lid).value) || 0;
+  const fromVal = document.getElementById('ml-from-'+lid).value;
+  const toVal   = document.getElementById('ml-to-'+lid).value;
+  const resDiv  = document.getElementById('ml-res-'+lid);
 
   if (!P || !rate || !fromVal || !toVal) {
-    durEl.textContent = '—'; intEl.textContent = '—'; totEl.textContent = '—';
-    delete multiResults[id]; updateMultiSummary(); return;
+    resDiv.innerHTML = `<div class="multi-res-item"><div class="multi-res-val" style="color:var(--fg-muted)">—</div></div>`;
+    delete multiLoanResults[lid]; updateBorrowerSummary(bid); return;
   }
   const d1 = new Date(fromVal), d2 = new Date(toVal);
   if (d2 <= d1) {
-    durEl.textContent = 'Invalid'; intEl.textContent = '—'; totEl.textContent = '—';
-    delete multiResults[id]; updateMultiSummary(); return;
+    resDiv.innerHTML = `<div class="multi-res-item"><div class="multi-res-val" style="color:var(--warning)">Invalid dates</div></div>`;
+    delete multiLoanResults[lid]; updateBorrowerSummary(bid); return;
   }
   const {years, months, days} = calcPeriod(d1, d2);
-  const M = Math.floor(P / 100) * rate;
-  const interest = roundHalfUp((years*12 + months) * M + days * M / 30);
+  const M = Math.floor(P/100) * rate;
+  const interest = roundHalfUp((years*12+months)*M + days*M/30);
   const total = P + interest;
-
   const parts = [];
-  if (years)  parts.push(years  + ' yr');
-  if (months) parts.push(months + ' mo');
-  if (days)   parts.push(days   + ' d');
-  durEl.textContent = parts.length ? parts.join(' ') : '0 d';
-  intEl.textContent = fmt(interest);
-  totEl.textContent = fmt(total);
-  multiResults[id] = {P, interest, total};
-  updateMultiSummary();
+  if (years)  parts.push(years+' yr');
+  if (months) parts.push(months+' mo');
+  if (days)   parts.push(days+' d');
+  resDiv.innerHTML = `
+    <div class="multi-res-item"><div class="multi-res-label">Duration</div><div class="multi-res-val">${parts.join(' ')||'0 d'}</div></div>
+    <div class="multi-res-item"><div class="multi-res-label">Interest</div><div class="multi-res-val positive">${fmt(interest)}</div></div>
+    <div class="multi-res-item"><div class="multi-res-label">Total</div><div class="multi-res-val">${fmt(total)}</div></div>`;
+  multiLoanResults[lid] = {bid, P, interest, total};
+  updateBorrowerSummary(bid);
 }
 
-function updateMultiSummary() {
-  const entries = document.querySelectorAll('.multi-entry');
+function updateBorrowerSummary(bid) {
   let sumP=0, sumI=0, sumT=0, count=0;
-  entries.forEach(e => {
-    const r = multiResults[e.dataset.id];
-    if (r && r.P > 0) { sumP+=r.P; sumI+=r.interest; sumT+=r.total; count++; }
+  Object.values(multiLoanResults).forEach(r => {
+    if (r.bid===bid) { sumP+=r.P; sumI+=r.interest; sumT+=r.total; count++; }
   });
-  const summary = document.getElementById('multi-summary');
-  if (count >= 1) {
-    summary.hidden = false;
-    document.getElementById('multi-sum-p').textContent = fmt(sumP);
-    document.getElementById('multi-sum-i').textContent = fmt(sumI);
-    document.getElementById('multi-sum-t').textContent = fmt(sumT);
-  } else {
-    summary.hidden = true;
-  }
+  const totDiv = document.getElementById('mb-total-'+bid);
+  if (count > 0) {
+    totDiv.hidden = false;
+    totDiv.innerHTML = `
+      <div class="multi-bor-sum-item"><div class="multi-bor-sum-label">Principal</div><div class="multi-bor-sum-val accent">${fmt(sumP)}</div></div>
+      <div class="multi-bor-sum-item"><div class="multi-bor-sum-label">Interest</div><div class="multi-bor-sum-val positive">${fmt(sumI)}</div></div>
+      <div class="multi-bor-sum-item"><div class="multi-bor-sum-label">Total</div><div class="multi-bor-sum-val">${fmt(sumT)}</div></div>`;
+  } else { totDiv.hidden = true; }
+  updateGrandSummary();
 }
 
-function addMultiRow() {
-  const id = ++multiId;
-  const list = document.getElementById('multi-list');
-  const div = document.createElement('div');
-  div.className = 'multi-entry';
-  div.dataset.id = id;
-  div.innerHTML = `
-    <div class="multi-entry-top">
-      <input class="multi-name" id="mr-name-${id}" type="text" placeholder="Borrower name (optional)" autocomplete="off">
-      <button class="multi-remove" onclick="removeMultiRow(${id})" title="Remove">&times;</button>
-    </div>
-    <div class="multi-entry-mid">
+function updateGrandSummary() {
+  let sumP=0, sumI=0, sumT=0, count=0;
+  Object.values(multiLoanResults).forEach(r => { sumP+=r.P; sumI+=r.interest; sumT+=r.total; count++; });
+  const grand = document.getElementById('multi-grand-summary');
+  if (count > 0) {
+    grand.hidden = false;
+    document.getElementById('multi-grand-p').textContent = fmt(sumP);
+    document.getElementById('multi-grand-i').textContent = fmt(sumI);
+    document.getElementById('multi-grand-t').textContent = fmt(sumT);
+  } else { grand.hidden = true; }
+}
+
+function addLoan(bid) {
+  const lid = ++multiLoanId;
+  const list = document.getElementById('mb-loans-'+bid);
+  const todayDisplay = formatDisplay(today.getDate(), today.getMonth(), today.getFullYear());
+  const row = document.createElement('div');
+  row.className = 'multi-loan-row';
+  row.dataset.lid = lid;
+  row.innerHTML = `
+    <div class="multi-loan-top">
       <div class="field">
-        <label class="field-label" for="mr-p-${id}">Principal</label>
-        <div class="input-wrap"><span class="input-prefix">₹</span><input class="text-input has-prefix" type="text" id="mr-p-${id}" inputmode="numeric" autocomplete="off" placeholder="0"></div>
+        <label class="field-label" for="ml-p-${lid}">Amount</label>
+        <div class="input-wrap"><span class="input-prefix">₹</span><input class="text-input has-prefix" type="text" id="ml-p-${lid}" inputmode="numeric" autocomplete="off" placeholder="0"></div>
       </div>
       <div class="field">
-        <label class="field-label" for="mr-rate-${id}">Rate</label>
-        <div class="input-wrap"><input class="text-input has-suffix" type="number" id="mr-rate-${id}" value="2" min="0" step="0.5" style="width:100%;"><span class="input-suffix">%/mo</span></div>
+        <label class="field-label" for="ml-rate-${lid}">Rate</label>
+        <div class="input-wrap"><input class="text-input has-suffix" type="number" id="ml-rate-${lid}" value="2" min="0" step="0.5" style="width:100%;"><span class="input-suffix">%/mo</span></div>
+      </div>
+      <button class="multi-remove-loan" onclick="removeLoan(${lid},${bid})" title="Remove">&times;</button>
+    </div>
+    <div class="multi-loan-dates">
+      <div class="field">
+        <div class="field-label">Given Date</div>
+        <button class="date-btn" id="ml-from-${lid}-btn" onclick="openPicker('ml-from-${lid}','Given Date',function(){multiCalcLoan(${lid},${bid})})">
+          <span>Select date</span>${CAL_SVG}
+        </button>
+        <input type="hidden" id="ml-from-${lid}">
+      </div>
+      <div class="field">
+        <div class="field-label">Return Date</div>
+        <button class="date-btn has-value" id="ml-to-${lid}-btn" onclick="openPicker('ml-to-${lid}','Return Date',function(){multiCalcLoan(${lid},${bid})})">
+          <span>${todayDisplay}</span>${CAL_SVG}
+        </button>
+        <input type="hidden" id="ml-to-${lid}" value="${todayStr}">
       </div>
     </div>
-    <div class="multi-entry-dates">
-      <div>
-        <div class="multi-date-label">Given Date</div>
-        <input class="multi-date-input" type="date" id="mr-from-${id}">
-      </div>
-      <div>
-        <div class="multi-date-label">Return Date</div>
-        <input class="multi-date-input" type="date" id="mr-to-${id}">
-      </div>
-    </div>
-    <div class="multi-divider"></div>
-    <div class="multi-result">
-      <div class="multi-result-item"><div class="multi-result-label">Duration</div><div class="multi-result-val" id="mr-dur-${id}">—</div></div>
-      <div class="multi-result-item"><div class="multi-result-label">Interest</div><div class="multi-result-val positive" id="mr-int-${id}">—</div></div>
-      <div class="multi-result-item"><div class="multi-result-label">Total</div><div class="multi-result-val" id="mr-tot-${id}">—</div></div>
+    <div class="multi-loan-result" id="ml-res-${lid}">
+      <div class="multi-res-item"><div class="multi-res-val" style="color:var(--fg-muted)">—</div></div>
     </div>`;
-  list.appendChild(div);
-  attachCommaInput('mr-p-'+id);
-  ['mr-p-'+id,'mr-rate-'+id,'mr-from-'+id,'mr-to-'+id].forEach(eid => {
-    const el = document.getElementById(eid);
-    el.addEventListener('input',  () => multiCalcRow(id));
-    el.addEventListener('change', () => multiCalcRow(id));
+  list.appendChild(row);
+  attachCommaInput('ml-p-'+lid);
+  ['ml-p-'+lid, 'ml-rate-'+lid].forEach(eid => {
+    document.getElementById(eid).addEventListener('input', () => multiCalcLoan(lid, bid));
   });
 }
 
-function removeMultiRow(id) {
-  const entry = document.querySelector('.multi-entry[data-id="'+id+'"]');
-  if (entry) entry.remove();
-  delete multiResults[id];
-  updateMultiSummary();
+function removeLoan(lid, bid) {
+  const row = document.querySelector('.multi-loan-row[data-lid="'+lid+'"]');
+  if (row) row.remove();
+  delete multiLoanResults[lid];
+  updateBorrowerSummary(bid);
 }
 
-document.getElementById('multi-add-btn').addEventListener('click', addMultiRow);
-addMultiRow(); // start with one empty row
+function addBorrower() {
+  const bid = ++multiBorId;
+  const list = document.getElementById('multi-borrower-list');
+  const div = document.createElement('div');
+  div.className = 'multi-borrower';
+  div.id = 'mb-'+bid;
+  div.innerHTML = `
+    <div class="multi-borrower-header">
+      <input class="multi-name" type="text" placeholder="Borrower name" autocomplete="off">
+      <button class="multi-add-loan-btn" onclick="addLoan(${bid})">+ Loan</button>
+      <button class="multi-remove-bor" onclick="removeBorrower(${bid})" title="Remove">&times;</button>
+    </div>
+    <div class="multi-loans" id="mb-loans-${bid}"></div>
+    <div class="multi-borrower-total" id="mb-total-${bid}" hidden></div>`;
+  list.appendChild(div);
+  addLoan(bid);
+}
+
+function removeBorrower(bid) {
+  const div = document.getElementById('mb-'+bid);
+  if (div) div.remove();
+  Object.keys(multiLoanResults).forEach(lid => {
+    if (multiLoanResults[lid].bid===bid) delete multiLoanResults[lid];
+  });
+  updateGrandSummary();
+}
+
+document.getElementById('multi-add-bor-btn').addEventListener('click', addBorrower);
+addBorrower();
 </script>
 </body>
 </html>
