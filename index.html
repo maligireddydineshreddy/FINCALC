@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>FinCalc</title>
+<title>Udhari</title>
 <script>(function(){var s;try{s=localStorage.getItem('fincalc_theme')}catch(e){}document.documentElement.setAttribute('data-theme',s==='dark'?'dark':'light')})()</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap">
@@ -380,6 +380,44 @@ body::before {
 .multi-add-bor-btn:hover { border-color: var(--accent); }
 .multi-summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .multi-sum-item { display: flex; flex-direction: column; gap: 4px; }
+
+/* ── Udhari tab extensions ───────────────────── */
+.udhari-loan-heading { font-size: 15px; font-weight: 700; color: var(--fg); flex: 1; }
+.udhari-repayments { }
+.udhari-rep-row {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-raised);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.udhari-rep-header { display: flex; align-items: center; gap: 8px; }
+.udhari-rep-num { font-size: 13px; font-weight: 700; color: var(--accent); min-width: 32px; }
+.udhari-rep-label { font-size: 13px; color: var(--fg-muted); flex: 1; }
+.udhari-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.udhari-share-btn {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  background: var(--accent); color: white; border: none;
+  border-radius: var(--radius); padding: 14px; font-size: 15px; font-weight: 600;
+  cursor: pointer; font-family: inherit; transition: opacity .15s;
+}
+.udhari-share-btn:hover { opacity: .88; }
+.udhari-done-btn {
+  background: var(--surface); color: var(--fg-muted);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius); padding: 14px; font-size: 15px; font-weight: 600;
+  cursor: pointer; font-family: inherit; transition: color .15s, border-color .15s;
+}
+.udhari-done-btn:hover { color: var(--warning); border-color: var(--warning); }
+.udhari-sum-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--fg-muted); margin-bottom: 8px; }
+.udhari-sum-name { font-size: 14px; font-weight: 700; color: var(--fg); margin-bottom: 10px; }
+.udhari-sum-rows { display: flex; flex-direction: column; gap: 4px; }
+.udhari-sum-row { display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: var(--fg); padding: 2px 0; }
+.udhari-sum-row.udhari-sum-bold { font-weight: 700; border-top: 1px solid var(--border); padding-top: 6px; margin-top: 2px; }
+.udhari-sum-row.negative { color: var(--warning); }
+.udhari-settle-box { background: var(--surface-raised); border-radius: var(--radius-sm); padding: 12px 14px; margin-top: 14px; border: 1px solid var(--border); }
+.udhari-settle-date { font-size: 11px; font-weight: 600; color: var(--fg-muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: .4px; }
+.udhari-settle-amount { font-size: 16px; color: var(--fg); }
+.udhari-settle-amount strong { color: var(--positive); font-weight: 700; }
 
 .duration-pill {
   display: inline-flex;
@@ -760,10 +798,10 @@ body::before {
 <header class="site-header">
   <div class="header-inner">
     <div class="logo">
-      <div class="logo-icon">
-        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      <div class="logo-icon" style="background:var(--accent);">
+        <span style="color:#fff;font-size:18px;font-weight:700;line-height:1;">₹</span>
       </div>
-      <span class="logo-text">Fin<span>Calc</span></span>
+      <span class="logo-text">Udhari</span>
     </div>
     <button class="theme-btn" id="themeBtn">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -778,7 +816,7 @@ body::before {
     <button class="tab-btn active" data-tab="interest">Interest</button>
     <button class="tab-btn" data-tab="emi">EMI</button>
     <button class="tab-btn" data-tab="loan">Loan Compare</button>
-    <button class="tab-btn" data-tab="multi">Multi</button>
+    <button class="tab-btn" data-tab="multi">Udhari</button>
   </div>
 </nav>
 
@@ -1015,24 +1053,55 @@ body::before {
   </div>
 
   <div class="tab-panel" id="tab-multi">
-    <div id="multi-borrower-list" style="display:flex;flex-direction:column;gap:14px;"></div>
-    <button class="multi-add-bor-btn" id="multi-add-bor-btn">+ Add Borrower</button>
-    <div class="card" id="multi-grand-summary" hidden>
-      <div style="font-size:11px;font-weight:600;color:var(--fg-muted);margin-bottom:12px;text-transform:uppercase;letter-spacing:.5px;">Grand Total</div>
-      <div class="multi-summary-grid">
-        <div class="multi-sum-item">
-          <div class="tile-label">Total Principal</div>
-          <div class="tile-value accent" id="multi-grand-p">—</div>
+    <!-- Borrower info -->
+    <div class="card" style="margin-bottom:0;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <div class="field">
+          <label class="field-label" for="multi-bor-name">Name</label>
+          <input class="text-input" id="multi-bor-name" type="text" placeholder="Borrower name" autocomplete="off">
         </div>
-        <div class="multi-sum-item">
-          <div class="tile-label">Total Interest</div>
-          <div class="tile-value positive" id="multi-grand-i">—</div>
-        </div>
-        <div class="multi-sum-item">
-          <div class="tile-label">Grand Total</div>
-          <div class="tile-value" id="multi-grand-t">—</div>
+        <div class="field">
+          <label class="field-label" for="multi-bor-phone">Phone</label>
+          <input class="text-input" id="multi-bor-phone" type="tel" placeholder="Optional" autocomplete="off">
         </div>
       </div>
+      <div class="field" style="margin-top:10px;">
+        <div class="field-label">Settlement Date</div>
+        <button class="date-btn has-value" id="multi-settle-btn" onclick="openPicker('multi-settle','Settlement Date',updateAllLoans)">
+          <span id="multi-settle-display">—</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        </button>
+        <input type="hidden" id="multi-settle">
+      </div>
+    </div>
+
+    <div id="udhari-loan-list" style="display:flex;flex-direction:column;gap:14px;margin-top:14px;"></div>
+
+    <button class="multi-add-bor-btn" id="udhari-add-loan-btn" style="margin-top:14px;">+ Add Loan</button>
+
+    <div class="card" id="udhari-summary" hidden style="margin-top:14px;">
+      <div class="udhari-sum-title">TOTALS</div>
+      <div class="udhari-sum-name" id="udhari-sum-for">Money lent</div>
+      <div class="udhari-sum-rows">
+        <div class="udhari-sum-row"><span>Principal</span><span id="udhari-sum-p">—</span></div>
+        <div class="udhari-sum-row"><span>Interest</span><span id="udhari-sum-i">—</span></div>
+        <div class="udhari-sum-row udhari-sum-bold"><span>Total</span><span id="udhari-sum-t">—</span></div>
+        <div class="udhari-sum-row negative"><span>Received back</span><span id="udhari-sum-repaid">—</span></div>
+        <div class="udhari-sum-row negative"><span>Interest on repayments</span><span id="udhari-sum-repay-int">—</span></div>
+        <div class="udhari-sum-row udhari-sum-bold"><span>Balance</span><span id="udhari-sum-balance">—</span></div>
+      </div>
+      <div class="udhari-settle-box">
+        <div class="udhari-settle-date" id="udhari-settle-date">Settlement</div>
+        <div class="udhari-settle-amount"><span id="udhari-settle-name">Borrower</span> pays you <strong id="udhari-settle-balance">—</strong></div>
+      </div>
+    </div>
+
+    <div class="udhari-actions">
+      <button class="udhari-share-btn" onclick="udhariShare()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+        Share
+      </button>
+      <button class="udhari-done-btn" onclick="udhariDone()">Done</button>
     </div>
   </div>
 
@@ -1474,152 +1543,315 @@ function calcLoanCompare() {
 
 document.getElementById('loan-calc-btn').addEventListener('click', calcLoanCompare);
 
-// ── Multi Interest ─────────────────────────
-let multiBorId = 0, multiLoanId = 0;
-const multiLoanResults = {};
+// ── Udhari (Multi Interest) ─────────────────────────
 const CAL_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`;
+let udhariLoanId = 0, udhariRepayId = 0;
+const udhariLoans = {};
+const udhariResults = {};
 
-function multiCalcLoan(lid, bid) {
-  const P = parseFloat((document.getElementById('ml-p-'+lid).value||'').replace(/,/g,'')) || 0;
-  const rate = parseFloat(document.getElementById('ml-rate-'+lid).value) || 0;
-  const fromVal = document.getElementById('ml-from-'+lid).value;
-  const toVal   = document.getElementById('ml-to-'+lid).value;
-  const resDiv  = document.getElementById('ml-res-'+lid);
-
-  if (!P || !rate || !fromVal || !toVal) {
-    resDiv.innerHTML = `<div class="multi-res-item"><div class="multi-res-val" style="color:var(--fg-muted)">—</div></div>`;
-    delete multiLoanResults[lid]; updateBorrowerSummary(bid); return;
-  }
-  const d1 = new Date(fromVal), d2 = new Date(toVal);
-  if (d2 <= d1) {
-    resDiv.innerHTML = `<div class="multi-res-item"><div class="multi-res-val" style="color:var(--warning)">Invalid dates</div></div>`;
-    delete multiLoanResults[lid]; updateBorrowerSummary(bid); return;
-  }
-  const {years, months, days} = calcPeriod(d1, d2);
-  const M = Math.floor(P/100) * rate;
-  const interest = roundHalfUp((years*12+months)*M + days*M/30);
-  const total = P + interest;
-  const parts = [];
-  if (years)  parts.push(years+' yr');
-  if (months) parts.push(months+' mo');
-  if (days)   parts.push(days+' d');
-  resDiv.innerHTML = `
-    <div class="multi-res-item"><div class="multi-res-label">Duration</div><div class="multi-res-val">${parts.join(' ')||'0 d'}</div></div>
-    <div class="multi-res-item"><div class="multi-res-label">Interest</div><div class="multi-res-val positive">${fmt(interest)}</div></div>
-    <div class="multi-res-item"><div class="multi-res-label">Total</div><div class="multi-res-val">${fmt(total)}</div></div>`;
-  multiLoanResults[lid] = {bid, P, interest, total};
-  updateBorrowerSummary(bid);
+function udhariSettle() {
+  return document.getElementById('multi-settle').value || todayStr;
 }
 
-function updateBorrowerSummary(bid) {
-  let sumP=0, sumI=0, sumT=0, count=0;
-  Object.values(multiLoanResults).forEach(r => {
-    if (r.bid===bid) { sumP+=r.P; sumI+=r.interest; sumT+=r.total; count++; }
+function calcUdhariLoan(lid) {
+  const d = udhariLoans[lid];
+  if (!d || !d.P || !d.rate || !d.fromVal) return null;
+  const toVal = udhariSettle();
+  const d1 = new Date(d.fromVal), d2 = new Date(toVal);
+  if (d2 <= d1) return null;
+  const {years, months, days} = calcPeriod(d1, d2);
+  const M = Math.floor(d.P/100) * d.rate;
+  const interest = roundHalfUp((years*12+months)*M + days*M/30);
+  const totalDays = Math.round((d2-d1)/86400000);
+  const reps = [];
+  let totalRepaid=0, totalRepayInt=0;
+  Object.entries(d.repayments).forEach(([rid, rep]) => {
+    if (!rep.amount || !rep.date) return;
+    const dRep = new Date(rep.date);
+    if (dRep <= d1) return;
+    const {years:ry, months:rm, days:rd} = calcPeriod(d1, dRep);
+    const repM = Math.floor(rep.amount/100)*d.rate;
+    const repInt = roundHalfUp((ry*12+rm)*repM + rd*repM/30);
+    const dDays = Math.round((dRep-d1)/86400000);
+    reps.push({rid, amount:rep.amount, date:rep.date, interest:repInt, total:rep.amount+repInt, dDays});
+    totalRepaid += rep.amount; totalRepayInt += repInt;
   });
-  const totDiv = document.getElementById('mb-total-'+bid);
-  if (count > 0) {
-    totDiv.hidden = false;
-    totDiv.innerHTML = `
-      <div class="multi-bor-sum-item"><div class="multi-bor-sum-label">Principal</div><div class="multi-bor-sum-val accent">${fmt(sumP)}</div></div>
-      <div class="multi-bor-sum-item"><div class="multi-bor-sum-label">Interest</div><div class="multi-bor-sum-val positive">${fmt(sumI)}</div></div>
-      <div class="multi-bor-sum-item"><div class="multi-bor-sum-label">Total</div><div class="multi-bor-sum-val">${fmt(sumT)}</div></div>`;
-  } else { totDiv.hidden = true; }
+  reps.sort((a,b)=>a.date.localeCompare(b.date));
+  return {P:d.P, rate:d.rate, fromVal:d.fromVal, interest, totalDays, reps, totalRepaid, totalRepayInt};
+}
+
+function refreshLoan(lid) {
+  const result = calcUdhariLoan(lid);
+  udhariResults[lid] = result;
+  const resDiv = document.getElementById('udhari-res-'+lid);
+  if (!result) {
+    resDiv.innerHTML = `<div class="multi-res-item"><div class="multi-res-val" style="color:var(--fg-muted)">—</div></div>`;
+  } else {
+    resDiv.innerHTML = `
+      <div class="multi-res-item"><div class="multi-res-label">Interest (${result.totalDays} d)</div><div class="multi-res-val positive">${fmt(result.interest)}</div></div>
+      <div class="multi-res-item"><div class="multi-res-label">Total</div><div class="multi-res-val">${fmt(result.P+result.interest)}</div></div>`;
+    result.reps.forEach(rep => {
+      const rDiv = document.getElementById('udhari-rres-'+rep.rid);
+      if (rDiv) rDiv.innerHTML = `
+        <div class="multi-res-item"><div class="multi-res-label">Interest (${rep.dDays} d)</div><div class="multi-res-val">${fmt(rep.interest)}</div></div>
+        <div class="multi-res-item"><div class="multi-res-label">Total</div><div class="multi-res-val">${fmt(rep.total)}</div></div>`;
+    });
+  }
   updateGrandSummary();
+}
+
+function updateAllLoans() {
+  Object.keys(udhariLoans).forEach(lid => refreshLoan(+lid));
+}
+
+function getLoanIdx(lid) {
+  const loans = document.querySelectorAll('.udhari-loan');
+  for (let i=0; i<loans.length; i++) if (+loans[i].dataset.lid===lid) return i+1;
+  return 1;
+}
+
+function renumberLoans() {
+  document.querySelectorAll('.udhari-loan').forEach((el,i) => {
+    const h = el.querySelector('.udhari-loan-heading');
+    if (h) h.textContent = 'Loan '+(i+1);
+    renumberRepayments(+el.dataset.lid, i+1);
+  });
+}
+
+function renumberRepayments(lid, loanNum) {
+  if (loanNum===undefined) loanNum=getLoanIdx(lid);
+  document.querySelectorAll(`#ul-reps-${lid} .udhari-rep-row`).forEach((r,i)=>{
+    const n=r.querySelector('.udhari-rep-num');
+    if(n) n.textContent=loanNum+'.'+(i+1);
+  });
+}
+
+function udhariAddLoan() {
+  const lid = ++udhariLoanId;
+  udhariLoans[lid] = {P:0, rate:2, fromVal:'', repayments:{}};
+  const list = document.getElementById('udhari-loan-list');
+  const loanNum = list.querySelectorAll('.udhari-loan').length+1;
+  const div = document.createElement('div');
+  div.className = 'multi-borrower udhari-loan';
+  div.id = 'udhari-loan-'+lid;
+  div.dataset.lid = lid;
+  div.innerHTML = `
+    <div class="multi-borrower-header">
+      <span class="udhari-loan-heading">Loan ${loanNum}</span>
+      <button class="multi-add-loan-btn" onclick="udhariAddRepayment(${lid})">+ Repayment</button>
+      <button class="multi-remove-bor" onclick="udhariRemoveLoan(${lid})">&times;</button>
+    </div>
+    <div class="multi-loan-row">
+      <div class="multi-loan-top">
+        <div class="field">
+          <label class="field-label" for="ul-p-${lid}">Amount</label>
+          <div class="input-wrap"><span class="input-prefix">₹</span><input class="text-input has-prefix" type="text" id="ul-p-${lid}" inputmode="numeric" autocomplete="off" placeholder="0"></div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="ul-rate-${lid}">Rate</label>
+          <div class="input-wrap"><input class="text-input has-suffix" type="number" id="ul-rate-${lid}" value="2" min="0" step="0.5" style="width:100%;"><span class="input-suffix">%/mo</span></div>
+        </div>
+        <div></div>
+      </div>
+      <div class="field">
+        <div class="field-label">Given Date</div>
+        <button class="date-btn" id="ul-from-${lid}-btn" onclick="openPicker('ul-from-${lid}','Given Date',function(){udhariLoans[${lid}].fromVal=document.getElementById('ul-from-${lid}').value;refreshLoan(${lid})})">
+          <span>Select date</span>${CAL_SVG}
+        </button>
+        <input type="hidden" id="ul-from-${lid}">
+      </div>
+      <div class="multi-loan-result" id="udhari-res-${lid}">
+        <div class="multi-res-item"><div class="multi-res-val" style="color:var(--fg-muted)">—</div></div>
+      </div>
+    </div>
+    <div class="udhari-repayments" id="ul-reps-${lid}"></div>`;
+  list.appendChild(div);
+  attachCommaInput('ul-p-'+lid);
+  document.getElementById('ul-p-'+lid).addEventListener('input', () => {
+    udhariLoans[lid].P = parseFloat(document.getElementById('ul-p-'+lid).value.replace(/,/g,''))||0;
+    refreshLoan(lid);
+  });
+  document.getElementById('ul-rate-'+lid).addEventListener('input', () => {
+    udhariLoans[lid].rate = parseFloat(document.getElementById('ul-rate-'+lid).value)||0;
+    refreshLoan(lid);
+  });
+}
+
+function udhariRemoveLoan(lid) {
+  const el = document.getElementById('udhari-loan-'+lid);
+  if (el) el.remove();
+  delete udhariLoans[lid];
+  delete udhariResults[lid];
+  renumberLoans();
+  updateGrandSummary();
+}
+
+function udhariAddRepayment(lid) {
+  const rid = ++udhariRepayId;
+  udhariLoans[lid].repayments[rid] = {amount:0, date:todayStr};
+  const container = document.getElementById('ul-reps-'+lid);
+  const loanNum = getLoanIdx(lid);
+  const repNum = container.querySelectorAll('.udhari-rep-row').length+1;
+  const todayDisplay = formatDisplay(today.getDate(), today.getMonth(), today.getFullYear());
+  const row = document.createElement('div');
+  row.className = 'udhari-rep-row';
+  row.id = 'udhari-rep-'+rid;
+  row.dataset.rid = rid;
+  row.innerHTML = `
+    <div class="udhari-rep-header">
+      <span class="udhari-rep-num">${loanNum}.${repNum}</span>
+      <span class="udhari-rep-label">Paid</span>
+      <button class="multi-remove-loan" onclick="udhariRemoveRepayment(${rid},${lid})">&times;</button>
+    </div>
+    <div class="multi-loan-top">
+      <div class="field">
+        <label class="field-label" for="ur-amt-${rid}">Amount</label>
+        <div class="input-wrap"><span class="input-prefix">₹</span><input class="text-input has-prefix" type="text" id="ur-amt-${rid}" inputmode="numeric" autocomplete="off" placeholder="0"></div>
+      </div>
+      <div class="field">
+        <div class="field-label">Date Paid</div>
+        <button class="date-btn has-value" id="ur-date-${rid}-btn" onclick="openPicker('ur-date-${rid}','Date Paid',function(){udhariLoans[${lid}].repayments[${rid}].date=document.getElementById('ur-date-${rid}').value;refreshLoan(${lid})})">
+          <span>${todayDisplay}</span>${CAL_SVG}
+        </button>
+        <input type="hidden" id="ur-date-${rid}" value="${todayStr}">
+      </div>
+      <div></div>
+    </div>
+    <div class="multi-loan-result" id="udhari-rres-${rid}">
+      <div class="multi-res-item"><div class="multi-res-val" style="color:var(--fg-muted)">—</div></div>
+    </div>`;
+  container.appendChild(row);
+  attachCommaInput('ur-amt-'+rid);
+  document.getElementById('ur-amt-'+rid).addEventListener('input', () => {
+    udhariLoans[lid].repayments[rid].amount = parseFloat(document.getElementById('ur-amt-'+rid).value.replace(/,/g,''))||0;
+    refreshLoan(lid);
+  });
+}
+
+function udhariRemoveRepayment(rid, lid) {
+  const row = document.getElementById('udhari-rep-'+rid);
+  if (row) row.remove();
+  delete udhariLoans[lid].repayments[rid];
+  refreshLoan(lid);
+  renumberRepayments(lid);
 }
 
 function updateGrandSummary() {
-  let sumP=0, sumI=0, sumT=0, count=0;
-  Object.values(multiLoanResults).forEach(r => { sumP+=r.P; sumI+=r.interest; sumT+=r.total; count++; });
-  const grand = document.getElementById('multi-grand-summary');
-  if (count > 0) {
-    grand.hidden = false;
-    document.getElementById('multi-grand-p').textContent = fmt(sumP);
-    document.getElementById('multi-grand-i').textContent = fmt(sumI);
-    document.getElementById('multi-grand-t').textContent = fmt(sumT);
-  } else { grand.hidden = true; }
-}
-
-function addLoan(bid) {
-  const lid = ++multiLoanId;
-  const list = document.getElementById('mb-loans-'+bid);
-  const todayDisplay = formatDisplay(today.getDate(), today.getMonth(), today.getFullYear());
-  const row = document.createElement('div');
-  row.className = 'multi-loan-row';
-  row.dataset.lid = lid;
-  row.innerHTML = `
-    <div class="multi-loan-top">
-      <div class="field">
-        <label class="field-label" for="ml-p-${lid}">Amount</label>
-        <div class="input-wrap"><span class="input-prefix">₹</span><input class="text-input has-prefix" type="text" id="ml-p-${lid}" inputmode="numeric" autocomplete="off" placeholder="0"></div>
-      </div>
-      <div class="field">
-        <label class="field-label" for="ml-rate-${lid}">Rate</label>
-        <div class="input-wrap"><input class="text-input has-suffix" type="number" id="ml-rate-${lid}" value="2" min="0" step="0.5" style="width:100%;"><span class="input-suffix">%/mo</span></div>
-      </div>
-      <button class="multi-remove-loan" onclick="removeLoan(${lid},${bid})" title="Remove">&times;</button>
-    </div>
-    <div class="multi-loan-dates">
-      <div class="field">
-        <div class="field-label">Given Date</div>
-        <button class="date-btn" id="ml-from-${lid}-btn" onclick="openPicker('ml-from-${lid}','Given Date',function(){multiCalcLoan(${lid},${bid})})">
-          <span>Select date</span>${CAL_SVG}
-        </button>
-        <input type="hidden" id="ml-from-${lid}">
-      </div>
-      <div class="field">
-        <div class="field-label">Return Date</div>
-        <button class="date-btn has-value" id="ml-to-${lid}-btn" onclick="openPicker('ml-to-${lid}','Return Date',function(){multiCalcLoan(${lid},${bid})})">
-          <span>${todayDisplay}</span>${CAL_SVG}
-        </button>
-        <input type="hidden" id="ml-to-${lid}" value="${todayStr}">
-      </div>
-    </div>
-    <div class="multi-loan-result" id="ml-res-${lid}">
-      <div class="multi-res-item"><div class="multi-res-val" style="color:var(--fg-muted)">—</div></div>
-    </div>`;
-  list.appendChild(row);
-  attachCommaInput('ml-p-'+lid);
-  ['ml-p-'+lid, 'ml-rate-'+lid].forEach(eid => {
-    document.getElementById(eid).addEventListener('input', () => multiCalcLoan(lid, bid));
+  let sumP=0, sumI=0, sumRepaid=0, sumRepayInt=0, count=0;
+  Object.values(udhariResults).forEach(r => {
+    if (!r) return;
+    sumP+=r.P; sumI+=r.interest; sumRepaid+=r.totalRepaid; sumRepayInt+=r.totalRepayInt; count++;
   });
+  const grand = document.getElementById('udhari-summary');
+  if (count>0) {
+    grand.hidden=false;
+    const sumT=sumP+sumI, balance=sumT-sumRepaid-sumRepayInt;
+    const name=document.getElementById('multi-bor-name').value.trim()||'Borrower';
+    document.getElementById('udhari-sum-for').textContent='Money lent to '+name;
+    document.getElementById('udhari-sum-p').textContent=fmt(sumP);
+    document.getElementById('udhari-sum-i').textContent=fmt(sumI);
+    document.getElementById('udhari-sum-t').textContent=fmt(sumT);
+    document.getElementById('udhari-sum-repaid').textContent='− '+fmt(sumRepaid);
+    document.getElementById('udhari-sum-repay-int').textContent='− '+fmt(sumRepayInt);
+    document.getElementById('udhari-sum-balance').textContent=fmt(balance);
+    document.getElementById('udhari-settle-name').textContent=name;
+    document.getElementById('udhari-settle-balance').textContent=fmt(balance);
+    const sd=document.getElementById('multi-settle').value;
+    const sdFmt=sd?new Date(sd).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'';
+    document.getElementById('udhari-settle-date').textContent='Settlement · '+sdFmt;
+  } else { grand.hidden=true; }
 }
 
-function removeLoan(lid, bid) {
-  const row = document.querySelector('.multi-loan-row[data-lid="'+lid+'"]');
-  if (row) row.remove();
-  delete multiLoanResults[lid];
-  updateBorrowerSummary(bid);
+function udhariDone() {
+  document.getElementById('multi-bor-name').value='';
+  document.getElementById('multi-bor-phone').value='';
+  document.getElementById('multi-settle').value=todayStr;
+  document.getElementById('multi-settle-display').textContent=formatDisplay(today.getDate(),today.getMonth(),today.getFullYear());
+  document.getElementById('udhari-loan-list').innerHTML='';
+  udhariLoanId=0; udhariRepayId=0;
+  Object.keys(udhariLoans).forEach(k=>delete udhariLoans[k]);
+  Object.keys(udhariResults).forEach(k=>delete udhariResults[k]);
+  document.getElementById('udhari-summary').hidden=true;
+  udhariAddLoan();
 }
 
-function addBorrower() {
-  const bid = ++multiBorId;
-  const list = document.getElementById('multi-borrower-list');
-  const div = document.createElement('div');
-  div.className = 'multi-borrower';
-  div.id = 'mb-'+bid;
-  div.innerHTML = `
-    <div class="multi-borrower-header">
-      <input class="multi-name" type="text" placeholder="Borrower name" autocomplete="off">
-      <button class="multi-add-loan-btn" onclick="addLoan(${bid})">+ Loan</button>
-      <button class="multi-remove-bor" onclick="removeBorrower(${bid})" title="Remove">&times;</button>
-    </div>
-    <div class="multi-loans" id="mb-loans-${bid}"></div>
-    <div class="multi-borrower-total" id="mb-total-${bid}" hidden></div>`;
-  list.appendChild(div);
-  addLoan(bid);
-}
-
-function removeBorrower(bid) {
-  const div = document.getElementById('mb-'+bid);
-  if (div) div.remove();
-  Object.keys(multiLoanResults).forEach(lid => {
-    if (multiLoanResults[lid].bid===bid) delete multiLoanResults[lid];
+function udhariShare() {
+  const name=document.getElementById('multi-bor-name').value.trim()||'Borrower';
+  const phone=document.getElementById('multi-bor-phone').value.trim();
+  const sd=document.getElementById('multi-settle').value||todayStr;
+  const sdFmt=new Date(sd).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
+  let loansRows='', repRows='', hasData=false;
+  let sumP=0,sumI=0,sumRepaid=0,sumRepayInt=0;
+  document.querySelectorAll('.udhari-loan').forEach((el,i)=>{
+    const lid=+el.dataset.lid, r=udhariResults[lid];
+    if(!r) return; hasData=true;
+    const givenFmt=new Date(r.fromVal).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
+    loansRows+=`<tr>
+      <td style="padding:10px 8px 10px 0;border-bottom:1px dashed #ddd;vertical-align:top;font-size:13px;">
+        <div><b>${i+1}. Loan given</b></div><div style="color:#666">${givenFmt}</div>
+        <div style="color:#666">${udhariLoans[lid].rate}%/month</div>
+        <div style="margin-top:6px;">Interest (${r.totalDays} days)</div>
+        <div><b>Total</b></div>
+      </td>
+      <td style="text-align:right;padding:10px 0 10px 6px;border-bottom:1px dashed #ddd;vertical-align:top;white-space:nowrap;font-size:13px;">
+        <div><b>${fmt(r.P)}</b></div><div>&nbsp;</div><div>&nbsp;</div>
+        <div>${fmt(r.interest)}</div><div><b>${fmt(r.P+r.interest)}</b></div>
+      </td></tr>`;
+    sumP+=r.P; sumI+=r.interest;
+    if(r.reps.length===0){
+      repRows+=`<tr><td colspan="2" style="color:#999;font-style:italic;padding:10px 0;border-bottom:1px dashed #ddd;font-size:12px;">No repayments</td></tr>`;
+    } else {
+      r.reps.forEach((rep,j)=>{
+        const repFmt=new Date(rep.date).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
+        repRows+=`<tr>
+          <td style="padding:10px 8px 10px 0;border-bottom:1px dashed #ddd;vertical-align:top;font-size:13px;">
+            <div><b>${i+1}.${j+1} Paid</b></div><div style="color:#666">${repFmt}</div>
+            <div style="margin-top:6px;">Interest (${rep.dDays} days)</div><div><b>Total</b></div>
+          </td>
+          <td style="text-align:right;padding:10px 0 10px 6px;border-bottom:1px dashed #ddd;vertical-align:top;white-space:nowrap;font-size:13px;">
+            <div><b>${fmt(rep.amount)}</b></div><div>&nbsp;</div>
+            <div>${fmt(rep.interest)}</div><div><b>${fmt(rep.total)}</b></div>
+          </td></tr>`;
+        sumRepaid+=rep.amount; sumRepayInt+=rep.interest;
+      });
+    }
   });
-  updateGrandSummary();
+  if(!hasData){alert('Add at least one complete loan first.');return;}
+  const sumT=sumP+sumI, balance=sumT-sumRepaid-sumRepayInt;
+  const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Udhari - ${name}</title>
+<style>*{box-sizing:border-box;margin:0;padding:0}body{font-family:Arial,sans-serif;font-size:13px;color:#111;padding:24px;max-width:720px;}
+.hdr{display:flex;align-items:center;gap:10px;margin-bottom:4px;}.logo-box{width:36px;height:36px;background:#2563eb;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:20px;font-weight:700;}.app-nm{font-size:22px;font-weight:700;}.sub{color:#666;font-size:12px;margin-bottom:14px;}.bor-nm{font-size:16px;font-weight:700;margin-top:12px;}.bor-ph{color:#666;font-size:13px;margin-bottom:14px;}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:12px;}table{width:100%;border-collapse:collapse;}.col-h{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;border-bottom:2px solid #111;padding-bottom:6px;}
+.tot-title{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;border-top:2px solid #111;padding-top:12px;margin-top:16px;}.tot-nm{font-size:14px;font-weight:700;margin:8px 0;}.tot-row{display:flex;justify-content:space-between;padding:2px 0;font-size:13px;}.tot-row.bold{font-weight:700;border-top:1px solid #ccc;padding-top:5px;margin-top:3px;}.tot-row.neg{color:#c00;}
+.settle{background:#f5f5f5;border-radius:6px;padding:14px;margin-top:14px;}.settle-dt{font-size:11px;color:#666;font-weight:600;margin-bottom:4px;}.settle-am{font-size:17px;font-weight:700;}
+@media print{body{padding:12px;}}</style></head><body>
+<div class="hdr"><div class="logo-box">₹</div><div class="app-nm">Udhari</div></div>
+<div class="sub">Settlement bill</div>
+<div class="bor-nm">${name}</div>${phone?`<div class="bor-ph">${phone}</div>`:''}
+<div class="two-col">
+<div><table><tr><td class="col-h" colspan="2">LOANS</td></tr>${loansRows}</table></div>
+<div><table><tr><td class="col-h" colspan="2">REPAYMENTS</td></tr>${repRows}</table></div>
+</div>
+<div class="tot-title">TOTALS</div><div class="tot-nm">Money lent to ${name}</div>
+<div class="tot-row"><span>Principal</span><span>${fmt(sumP)}</span></div>
+<div class="tot-row"><span>Interest</span><span>${fmt(sumI)}</span></div>
+<div class="tot-row bold"><span>Total</span><span>${fmt(sumT)}</span></div>
+<div class="tot-row neg"><span>Received back</span><span>− ${fmt(sumRepaid)}</span></div>
+<div class="tot-row neg"><span>Interest on repayments</span><span>− ${fmt(sumRepayInt)}</span></div>
+<div class="tot-row bold"><span>Balance</span><span>${fmt(balance)}</span></div>
+<div class="settle"><div class="settle-dt">Settlement · ${sdFmt}</div><div class="settle-am">${name} pays you ${fmt(balance)}</div></div>
+<script>window.onload=()=>window.print();<\/script></body></html>`;
+  const win=window.open('','_blank');
+  if(win){win.document.write(html);win.document.close();}
+  else alert('Allow popups to share/print the settlement bill.');
 }
 
-document.getElementById('multi-add-bor-btn').addEventListener('click', addBorrower);
-addBorrower();
+// Init settlement date
+document.getElementById('multi-settle').value=todayStr;
+document.getElementById('multi-settle-display').textContent=formatDisplay(today.getDate(),today.getMonth(),today.getFullYear());
+document.getElementById('udhari-add-loan-btn').addEventListener('click', udhariAddLoan);
+document.getElementById('multi-bor-name').addEventListener('input', updateGrandSummary);
+udhariAddLoan();
 </script>
 </body>
 </html>
