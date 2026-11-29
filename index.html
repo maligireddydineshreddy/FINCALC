@@ -540,7 +540,6 @@ body::before {
 .sw-input:checked + .sw-track { background: var(--accent); }
 .sw-input:checked + .sw-track::after { transform: translateX(16px); }
 
-.period-opt { padding: 6px 12px !important; font-size: 12px !important; }
 
 .card-tabs {
   display: flex;
@@ -881,7 +880,7 @@ body::before {
         <div style="margin-bottom:18px;">
           <div class="toggle-wrap">
             <button class="toggle-opt" data-type="simple" id="toggle-simple">Simple</button>
-            <button class="toggle-opt active" data-type="compound" id="toggle-compound">Compound</button>
+            <button class="toggle-opt active" data-type="compound" id="toggle-compound">Compound yearly</button>
           </div>
         </div>
         <div class="field">
@@ -937,38 +936,6 @@ body::before {
             <div class="rate-type-wrap">
               <button class="rate-type-btn active" id="rate-monthly">/ month</button>
               <button class="rate-type-btn" id="rate-yearly">/ year</button>
-            </div>
-          </div>
-          <div class="settings-row-item" id="int-period-row">
-            <div>
-              <div class="settings-item-label">Compound every</div>
-              <div class="settings-item-sub">Interest added to principal after each period</div>
-            </div>
-            <div class="toggle-wrap" id="period-toggle" style="flex-shrink:0;">
-              <button class="toggle-opt period-opt" data-period="1">1 m</button>
-              <button class="toggle-opt period-opt" data-period="3">3 m</button>
-              <button class="toggle-opt period-opt" data-period="6">6 m</button>
-              <button class="toggle-opt period-opt active" data-period="12">12 m</button>
-            </div>
-          </div>
-          <div class="settings-row-item">
-            <div>
-              <div class="settings-item-label">Allow fractions</div>
-              <div class="settings-item-sub">Use exact paise in calculations</div>
-            </div>
-            <div class="sw-wrap">
-              <input type="checkbox" id="allow-fractions" class="sw-input">
-              <label for="allow-fractions" class="sw-track"></label>
-            </div>
-          </div>
-          <div class="settings-row-item" id="int-exemption-row">
-            <div>
-              <div class="settings-item-label">Exemption</div>
-              <div class="settings-item-sub">Last compound period treated as simple</div>
-            </div>
-            <div class="sw-wrap">
-              <input type="checkbox" id="allow-exemption" class="sw-input">
-              <label for="allow-exemption" class="sw-track"></label>
             </div>
           </div>
         </div>
@@ -1303,21 +1270,10 @@ document.querySelectorAll('[data-type]').forEach(btn => {
     document.querySelectorAll('[data-type]').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     intType = btn.dataset.type;
-    document.getElementById('int-period-row').hidden = intType !== 'compound';
-    document.getElementById('int-exemption-row').style.display = intType !== 'compound' ? 'none' : '';
     // Clear stale results when mode changes
     document.getElementById('int-result-card').hidden = true;
     document.getElementById('int-breakdown').hidden = true;
     document.getElementById('int-placeholder').hidden = false;
-  });
-});
-
-// Period toggle
-document.querySelectorAll('.period-opt').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.period-opt').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    calcInterest();
   });
 });
 
@@ -1359,11 +1315,6 @@ document.getElementById('rate-yearly').addEventListener('click', () => {
   calcInterest();
 });
 
-// Settings toggles
-['allow-fractions','allow-exemption'].forEach(id => {
-  document.getElementById(id).addEventListener('change', calcInterest);
-});
-
 // Calendar-based period decomposition (matches reference app algorithm)
 function calcPeriod(d1, d2) {
   let gd=d1.getDate(), gm=d1.getMonth()+1, gy=d1.getFullYear();
@@ -1376,24 +1327,12 @@ function calcPeriod(d1, d2) {
   return {years, months, days};
 }
 
-// Monthly interest on amount A
-function monthlyM(A, rate, allowFracs) {
-  if (allowFracs) return (A / 100) * rate;
-  // Snap to whole paise first so float noise (1999.9999…) can't make FLOOR drop a hundred
-  return Math.floor(Math.round(A * 100) / 10000) * rate;
-}
-
-// Half-up rounding to whole rupees
-function roundHalfUp(x) { return Math.floor(x + 0.5); }
-
 function calcInterest() {
   if (document.getElementById('int-panel-calc').hidden) return;
   const P = parseAmt('int-principal');
   const rateInput = parseFloat(document.getElementById('int-rate').value) || 0;
   const givenVal = document.getElementById('int-given').value;
   const returnVal = document.getElementById('int-return').value;
-  const allowFracs = document.getElementById('allow-fractions').checked;
-  const allowExemption = document.getElementById('allow-exemption').checked;
   const rateIsYearly = document.getElementById('rate-yearly').classList.contains('active');
   const durationRow = document.getElementById('int-duration-row');
   const dateErr = document.getElementById('int-date-err');
@@ -1431,66 +1370,14 @@ function calcInterest() {
   setHidden('int-result-card',!valid); setHidden('int-breakdown',!valid); setHidden('int-placeholder',valid);
   if (!valid) return;
 
-  let interest, total;
-
-  if (intType === 'simple') {
-    const M = monthlyM(P, rate, allowFracs);
-    interest = (years*12 + months)*M + days*M/30;
-    total = P + interest;
-  } else {
-    const P_period = parseInt(document.querySelector('.period-opt.active').dataset.period);
-    const allMonths = years*12 + months;
-
-    if (allMonths < P_period) {
-      // Not enough time for one compound period — treat as simple
-      const M = monthlyM(P, rate, allowFracs);
-      interest = allMonths*M + days*M/30;
-      total = P + interest;
-    } else {
-      let count, remainingMonths;
-      if (P_period === 12) {
-        count = years;
-        remainingMonths = months;
-      } else {
-        count = Math.floor(allMonths / P_period);
-        remainingMonths = allMonths % P_period;
-      }
-
-      const startCount = count;
-      const keep = allowExemption ? 1 : 0;
-      let A = P;
-
-      while (count > keep) {
-        const M = monthlyM(A, rate, allowFracs);
-        A = A + M * P_period;
-        count--;
-      }
-
-      const M_last = monthlyM(A, rate, allowFracs);
-      let last = remainingMonths * M_last + days * M_last / 30;
-
-      if (allowExemption && startCount > 0) {
-        last = last + M_last * 12; // intentional: adds 12-month interest on last period
-      }
-
-      total = A + last;
-      interest = total - P;
-    }
-  }
-
-  if (isNaN(interest) || isNaN(total)) {
-    setHidden('int-result-card', true); setHidden('int-breakdown', true); setHidden('int-placeholder', false);
-    return;
-  }
-
-  if (!allowFracs) {
-    interest = roundHalfUp(interest);
-    total = roundHalfUp(total);
-  }
+  // Same engine as the Multi tab, with no repayments; same-day loans earn nothing
+  const ledger = runLedger({P, rate, type: intType, fromVal: givenVal, repayments: {}}, returnVal);
+  const interest = ledger ? ledger.totalInterest : 0;
+  const total2 = round2(P + interest);
 
   const retPct = P>0 ? interest/P*100 : 0;
-  const fi = allowFracs ? fmtDec(interest) : fmt(interest);
-  const ft = allowFracs ? fmtDec(total) : fmt(total);
+  const fi = fmtAmt(interest);
+  const ft = fmtDec(total2);
   const fmtPct = v => {
     if (!isFinite(v)) return '—';
     if (Math.abs(v) >= 1e6) return Math.round(v).toLocaleString('en-IN') + '%';
@@ -1500,7 +1387,7 @@ function calcInterest() {
 
   document.getElementById('int-result-eyebrow').textContent = 'Total Amount';
   document.getElementById('int-interest').textContent = ft;
-  document.getElementById('int-result-sub').textContent = '';
+  document.getElementById('int-result-sub').textContent = `${fmt(Math.round(total2))} in whole rupees`;
   document.getElementById('int-p-tile').textContent = fmt(P);
   document.getElementById('int-i-tile').textContent = fi;
   document.getElementById('int-t-tile').textContent = ft;
@@ -1593,7 +1480,12 @@ function udhariSetType(lid, type) {
 function calcUdhariLoan(lid) {
   const d = udhariLoans[lid];
   if (!d || !d.P || !d.rate || !d.fromVal) return null;
-  const L = parseISO(d.fromVal), S = parseISO(udhariSettle());
+  return runLedger(d, udhariSettle());
+}
+
+// Shared by the Interest and Multi tabs. d = {P, rate (% per month), type, fromVal, repayments}
+function runLedger(d, settleISO) {
+  const L = parseISO(d.fromVal), S = parseISO(settleISO);
   if (S <= L) return null;
 
   let principal = d.P, accrued = 0, totalInterest = 0, totalPaid = 0;
