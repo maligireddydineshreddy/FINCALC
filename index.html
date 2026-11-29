@@ -1658,7 +1658,7 @@ function renumberRepayments(lid, loanNum) {
 
 function udhariAddLoan() {
   const lid = ++udhariLoanId;
-  udhariLoans[lid] = {P:0, rate:2, type:'simple', period:12, fromVal:'', repayments:{}};
+  udhariLoans[lid] = {P:0, rate:2, type:'compound', period:12, fromVal:'', repayments:{}};
   const list = document.getElementById('udhari-loan-list');
   const loanNum = list.querySelectorAll('.udhari-loan').length+1;
   const div = document.createElement('div');
@@ -1685,10 +1685,10 @@ function udhariAddLoan() {
       </div>
       <div class="udhari-mode-row">
         <div class="toggle-wrap">
-          <button class="toggle-opt active" data-mode="simple" onclick="udhariSetType(${lid},'simple')">Simple</button>
-          <button class="toggle-opt" data-mode="compound" onclick="udhariSetType(${lid},'compound')">Compound</button>
+          <button class="toggle-opt" data-mode="simple" onclick="udhariSetType(${lid},'simple')">Simple</button>
+          <button class="toggle-opt active" data-mode="compound" onclick="udhariSetType(${lid},'compound')">Compound</button>
         </div>
-        <div class="udhari-period-group" id="ul-period-${lid}" hidden>
+        <div class="udhari-period-group" id="ul-period-${lid}">
           <span class="udhari-period-label">every</span>
           <div class="toggle-wrap">
             <button class="toggle-opt" data-lperiod="1" onclick="udhariSetPeriod(${lid},1)">1 m</button>
