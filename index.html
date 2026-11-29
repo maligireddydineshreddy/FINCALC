@@ -385,9 +385,7 @@ body::before {
 .udhari-loan-heading { font-size: 15px; font-weight: 700; color: var(--fg); flex: 1; }
 .udhari-mode-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .udhari-mode-row .toggle-opt { padding: 6px 14px; font-size: 12px; }
-.udhari-period-label { font-size: 12px; color: var(--fg-muted); }
-.udhari-period-group { display: flex; align-items: center; gap: 8px; }
-.udhari-period-group[hidden] { display: none !important; }
+.udhari-flag { flex-basis: 100%; font-size: 12px; font-weight: 600; color: var(--warning); }
 .udhari-repayments { }
 .udhari-rep-row {
   padding: 12px 16px;
@@ -1091,9 +1089,9 @@ body::before {
         <div class="udhari-sum-row"><span>Principal</span><span id="udhari-sum-p">—</span></div>
         <div class="udhari-sum-row"><span>Interest</span><span id="udhari-sum-i">—</span></div>
         <div class="udhari-sum-row udhari-sum-bold"><span>Total</span><span id="udhari-sum-t">—</span></div>
-        <div class="udhari-sum-row negative"><span>Received back</span><span id="udhari-sum-repaid">—</span></div>
-        <div class="udhari-sum-row negative"><span>Interest on repayments</span><span id="udhari-sum-repay-int">—</span></div>
+        <div class="udhari-sum-row negative"><span>Paid back</span><span id="udhari-sum-repaid">—</span></div>
         <div class="udhari-sum-row udhari-sum-bold"><span>Balance</span><span id="udhari-sum-balance">—</span></div>
+        <div class="udhari-sum-row"><span>Balance, whole rupees</span><span id="udhari-sum-rounded">—</span></div>
       </div>
       <div class="udhari-settle-box">
         <div class="udhari-settle-date" id="udhari-settle-date">Settlement</div>
@@ -1559,87 +1557,134 @@ function udhariSettle() {
   return document.getElementById('multi-settle').value || todayStr;
 }
 
-// Udhari method: FLOOR(amount/100) × rate per month, 30-day months, exact paise kept
-function loanInterest(P, rate, d1, d2, type, period) {
-  const {years, months, days} = calcPeriod(d1, d2);
-  const allMonths = years*12 + months;
-  if (type !== 'compound' || allMonths < period) {
-    const M = monthlyM(P, rate, false);
-    return allMonths*M + days*M/30;
-  }
-  let count = period === 12 ? years : Math.floor(allMonths/period);
-  const rem = period === 12 ? months : allMonths % period;
-  let A = P;
-  while (count > 0) { A += monthlyM(A, rate, false) * period; count--; }
-  const M = monthlyM(A, rate, false);
-  return A + rem*M + days*M/30 - P;
-}
+// Outstanding-balance method: interest = outstanding principal × rate% × days/30 on a 30/360
+// calendar; yearly compounding on loan anniversaries; repayments clear interest, then principal.
+function parseISO(s) { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); }
+function toISO(t) { return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`; }
 
 function calcDays(d1, d2) {
   const {years, months, days} = calcPeriod(d1, d2);
   return years*360 + months*30 + days;
 }
 
+function periodLabel(d1, d2) {
+  const {years, months, days} = calcPeriod(d1, d2);
+  const p = [];
+  if (years) p.push(years + (years === 1 ? ' yr' : ' yrs'));
+  if (months) p.push(months + ' m');
+  if (days || !p.length) p.push(days + ' d');
+  return p.join(' ');
+}
+
+// Half-up to paise; the 1e6 snap removes float noise like 2.67499999 before rounding
+function round2(x) { return Math.round(Math.round(x * 1e6) / 1e4) / 100; }
+
 function fmtAmt(n) {
-  const r = Math.round(n*100)/100;
+  const r = round2(n);
   return r % 1 === 0 ? fmt(r) : fmtDec(r);
 }
 
 function udhariSetType(lid, type) {
   udhariLoans[lid].type = type;
   document.querySelectorAll(`#udhari-loan-${lid} [data-mode]`).forEach(b => b.classList.toggle('active', b.dataset.mode === type));
-  document.getElementById('ul-period-'+lid).hidden = type !== 'compound';
-  refreshLoan(lid);
-}
-
-function udhariSetPeriod(lid, period) {
-  udhariLoans[lid].period = period;
-  document.querySelectorAll(`#ul-period-${lid} [data-lperiod]`).forEach(b => b.classList.toggle('active', +b.dataset.lperiod === period));
   refreshLoan(lid);
 }
 
 function calcUdhariLoan(lid) {
   const d = udhariLoans[lid];
   if (!d || !d.P || !d.rate || !d.fromVal) return null;
-  const toVal = udhariSettle();
-  const d1 = new Date(d.fromVal), d2 = new Date(toVal);
-  if (d2 <= d1) return null;
-  const interest = loanInterest(d.P, d.rate, d1, d2, d.type, d.period);
-  const totalDays = calcDays(d1, d2);
-  const reps = [];
-  let totalRepaid=0, totalRepayInt=0;
-  Object.entries(d.repayments).forEach(([rid, rep]) => {
-    if (!rep.amount || !rep.date) return;
-    const dRep = new Date(rep.date);
-    if (dRep <= d1) return;
-    // Money returned early earns the borrower interest from the paid date until settlement
-    const early = dRep < d2;
-    const repInt = early ? loanInterest(rep.amount, d.rate, dRep, d2, d.type, d.period) : 0;
-    const dDays = early ? calcDays(dRep, d2) : 0;
-    reps.push({rid, amount:rep.amount, date:rep.date, interest:repInt, total:rep.amount+repInt, dDays});
-    totalRepaid += rep.amount; totalRepayInt += repInt;
+  const L = parseISO(d.fromVal), S = parseISO(udhariSettle());
+  if (S <= L) return null;
+
+  let principal = d.P, accrued = 0, totalInterest = 0, totalPaid = 0;
+  // periodStart: latest anniversary or payment, i.e. where the current interest due began
+  let last = L, periodStart = L, annivNo = 1;
+  const caps = [], pays = {}, flags = {};
+  const interestBetween = (a, b) => principal * d.rate / 100 * calcDays(a, b) / 30;
+  const nextAnniv = () => new Date(L.getFullYear() + annivNo, L.getMonth(), L.getDate());
+
+  function accrueTo(t) {
+    if (d.type === 'compound') {
+      for (let a = nextAnniv(); a <= t; a = nextAnniv()) {
+        const i = interestBetween(last, a);
+        accrued += i; totalInterest += i;
+        caps.push({date: toISO(a), added: accrued, yearInterest: i, principalAfter: principal + accrued});
+        principal += accrued; accrued = 0; last = a; periodStart = a; annivNo++;
+      }
+    }
+    const i = interestBetween(last, t);
+    accrued += i; totalInterest += i; last = t;
+  }
+
+  const reps = Object.entries(d.repayments)
+    .filter(([, r]) => r.amount > 0 && r.date)
+    .map(([rid, r]) => ({rid: +rid, amount: r.amount, date: r.date}))
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  reps.forEach(rep => {
+    const t = parseISO(rep.date);
+    if (t <= L) { flags[rep.rid] = 'Paid on or before the loan date, not counted'; return; }
+    if (t > S) { flags[rep.rid] = 'Paid after the settlement date, not counted'; return; }
+    accrueTo(t);
+    const from = periodStart;
+    const due = accrued;
+    const toInterest = Math.min(rep.amount, accrued);
+    accrued -= toInterest;
+    const toPrincipal = Math.min(rep.amount - toInterest, principal);
+    principal -= toPrincipal;
+    const excess = rep.amount - toInterest - toPrincipal;
+    totalPaid += toInterest + toPrincipal;
+    pays[rep.rid] = {rid: rep.rid, amount: rep.amount, date: rep.date, from: toISO(from), period: periodLabel(from, t),
+                     due, toInterest, toPrincipal, principalAfter: principal, interestLeft: accrued,
+                     excess: excess > 0.005 ? excess : 0};
+    if (excess > 0.005) flags[rep.rid] = `${fmtAmt(excess)} more than was owed, not applied`;
+    periodStart = t;
   });
-  reps.sort((a,b)=>a.date.localeCompare(b.date));
-  return {P:d.P, rate:d.rate, type:d.type, period:d.period, fromVal:d.fromVal, interest, totalDays, reps, totalRepaid, totalRepayInt};
+
+  const beforeFinal = totalInterest, capsBefore = caps.length;
+  accrueTo(S);
+  // Interest after the last payment, split at any anniversaries crossed on the way to settlement
+  const finalStart = caps.length > capsBefore ? parseISO(caps[caps.length-1].date) : periodStart;
+  const finalFrom = toISO(finalStart);
+  const finalPeriod = periodLabel(finalStart, S);
+  return {
+    P: d.P, rate: d.rate, type: d.type, fromVal: d.fromVal,
+    totalPeriod: periodLabel(L, S), caps, pays, flags,
+    payOrder: reps.map(r => r.rid).filter(rid => pays[rid]),
+    finalFrom, finalPeriod,
+    finalInterest: caps.length > capsBefore ? accrued : totalInterest - beforeFinal,
+    totalInterest, totalPaid, principal, interestLeft: accrued, owed: principal + accrued
+  };
 }
 
 function refreshLoan(lid) {
   const result = calcUdhariLoan(lid);
   udhariResults[lid] = result;
   const resDiv = document.getElementById('udhari-res-'+lid);
+  const empty = `<div class="multi-res-item"><div class="multi-res-val" style="color:var(--fg-muted)">—</div></div>`;
+  const item = (label, val, cls='') => `<div class="multi-res-item"><div class="multi-res-label">${label}</div><div class="multi-res-val ${cls}">${val}</div></div>`;
   if (!result) {
-    resDiv.innerHTML = `<div class="multi-res-item"><div class="multi-res-val" style="color:var(--fg-muted)">—</div></div>`;
+    resDiv.innerHTML = empty;
   } else {
-    resDiv.innerHTML = `
-      <div class="multi-res-item"><div class="multi-res-label">Interest (${result.totalDays} d)</div><div class="multi-res-val positive">${fmtAmt(result.interest)}</div></div>
-      <div class="multi-res-item"><div class="multi-res-label">Total</div><div class="multi-res-val">${fmtAmt(result.P+result.interest)}</div></div>`;
-    result.reps.forEach(rep => {
-      const rDiv = document.getElementById('udhari-rres-'+rep.rid);
-      if (rDiv) rDiv.innerHTML = `
-        <div class="multi-res-item"><div class="multi-res-label">Interest (${rep.dDays} d)</div><div class="multi-res-val">${fmtAmt(rep.interest)}</div></div>
-        <div class="multi-res-item"><div class="multi-res-label">Total</div><div class="multi-res-val">${fmtAmt(rep.total)}</div></div>`;
-    });
+    resDiv.innerHTML =
+      item(`Interest (${result.totalPeriod})`, fmtAmt(result.totalInterest), 'positive') +
+      (result.totalPaid ? item('Paid back', fmtAmt(result.totalPaid)) : '') +
+      item('Owed', fmtAmt(result.owed));
   }
+  Object.keys(udhariLoans[lid].repayments).forEach(rid => {
+    const rDiv = document.getElementById('udhari-rres-'+rid);
+    if (!rDiv) return;
+    const p = result && result.pays[rid], flag = result && result.flags[rid];
+    let html = p
+      ? item(`Interest due (${p.period})`, fmtAmt(p.due)) +
+        item('To interest', fmtAmt(p.toInterest)) +
+        item('To principal', fmtAmt(p.toPrincipal)) +
+        item('Principal left', fmtAmt(p.principalAfter)) +
+        (p.interestLeft > 0.005 ? item('Interest still unpaid', fmtAmt(p.interestLeft)) : '')
+      : (flag ? '' : empty);
+    if (flag) html += `<div class="udhari-flag">${flag}</div>`;
+    rDiv.innerHTML = html;
+  });
   updateGrandSummary();
 }
 
@@ -1671,7 +1716,7 @@ function renumberRepayments(lid, loanNum) {
 
 function udhariAddLoan() {
   const lid = ++udhariLoanId;
-  udhariLoans[lid] = {P:0, rate:2, type:'compound', period:12, fromVal:'', repayments:{}};
+  udhariLoans[lid] = {P:0, rate:2, type:'compound', fromVal:'', repayments:{}};
   const list = document.getElementById('udhari-loan-list');
   const loanNum = list.querySelectorAll('.udhari-loan').length+1;
   const div = document.createElement('div');
@@ -1699,16 +1744,7 @@ function udhariAddLoan() {
       <div class="udhari-mode-row">
         <div class="toggle-wrap">
           <button class="toggle-opt" data-mode="simple" onclick="udhariSetType(${lid},'simple')">Simple</button>
-          <button class="toggle-opt active" data-mode="compound" onclick="udhariSetType(${lid},'compound')">Compound</button>
-        </div>
-        <div class="udhari-period-group" id="ul-period-${lid}">
-          <span class="udhari-period-label">every</span>
-          <div class="toggle-wrap">
-            <button class="toggle-opt" data-lperiod="1" onclick="udhariSetPeriod(${lid},1)">1 m</button>
-            <button class="toggle-opt" data-lperiod="3" onclick="udhariSetPeriod(${lid},3)">3 m</button>
-            <button class="toggle-opt" data-lperiod="6" onclick="udhariSetPeriod(${lid},6)">6 m</button>
-            <button class="toggle-opt active" data-lperiod="12" onclick="udhariSetPeriod(${lid},12)">12 m</button>
-          </div>
+          <button class="toggle-opt active" data-mode="compound" onclick="udhariSetType(${lid},'compound')">Compound yearly</button>
         </div>
       </div>
       <div class="field">
@@ -1761,7 +1797,7 @@ function udhariAddRepayment(lid) {
       <span class="udhari-rep-label">Paid</span>
       <button class="multi-remove-loan" onclick="udhariRemoveRepayment(${rid},${lid})">&times;</button>
     </div>
-    <div class="multi-loan-top">
+    <div class="multi-loan-dates">
       <div class="field">
         <label class="field-label" for="ur-amt-${rid}">Amount</label>
         <div class="input-wrap"><span class="input-prefix">₹</span><input class="text-input has-prefix" type="text" id="ur-amt-${rid}" inputmode="numeric" autocomplete="off" placeholder="0"></div>
@@ -1773,7 +1809,6 @@ function udhariAddRepayment(lid) {
         </button>
         <input type="hidden" id="ur-date-${rid}" value="${todayStr}">
       </div>
-      <div></div>
     </div>
     <div class="multi-loan-result" id="udhari-rres-${rid}">
       <div class="multi-res-item"><div class="multi-res-val" style="color:var(--fg-muted)">—</div></div>
@@ -1794,26 +1829,31 @@ function udhariRemoveRepayment(rid, lid) {
   renumberRepayments(lid);
 }
 
-function updateGrandSummary() {
-  let sumP=0, sumI=0, sumRepaid=0, sumRepayInt=0, count=0;
+function udhariTotals() {
+  let principal=0, interest=0, paid=0, owed=0, count=0;
   Object.values(udhariResults).forEach(r => {
     if (!r) return;
-    sumP+=r.P; sumI+=r.interest; sumRepaid+=r.totalRepaid; sumRepayInt+=r.totalRepayInt; count++;
+    principal+=r.P; interest+=r.totalInterest; paid+=r.totalPaid; owed+=r.owed; count++;
   });
+  const balance2 = round2(owed);
+  return {principal, interest, paid, count, balance2, balanceWhole: Math.round(balance2)};
+}
+
+function updateGrandSummary() {
+  const t = udhariTotals();
   const grand = document.getElementById('udhari-summary');
-  if (count>0) {
+  if (t.count>0) {
     grand.hidden=false;
-    const sumT=sumP+sumI, balance=sumT-sumRepaid-sumRepayInt;
     const name=document.getElementById('multi-bor-name').value.trim()||'Borrower';
     document.getElementById('udhari-sum-for').textContent='Money lent to '+name;
-    document.getElementById('udhari-sum-p').textContent=fmtAmt(sumP);
-    document.getElementById('udhari-sum-i').textContent=fmtAmt(sumI);
-    document.getElementById('udhari-sum-t').textContent=fmtAmt(sumT);
-    document.getElementById('udhari-sum-repaid').textContent='− '+fmtAmt(sumRepaid);
-    document.getElementById('udhari-sum-repay-int').textContent='− '+fmtAmt(sumRepayInt);
-    document.getElementById('udhari-sum-balance').textContent=fmtAmt(balance);
+    document.getElementById('udhari-sum-p').textContent=fmtAmt(t.principal);
+    document.getElementById('udhari-sum-i').textContent=fmtAmt(t.interest);
+    document.getElementById('udhari-sum-t').textContent=fmtAmt(t.principal+t.interest);
+    document.getElementById('udhari-sum-repaid').textContent='− '+fmtAmt(t.paid);
+    document.getElementById('udhari-sum-balance').textContent=fmtDec(t.balance2);
+    document.getElementById('udhari-sum-rounded').textContent=fmt(t.balanceWhole);
     document.getElementById('udhari-settle-name').textContent=name;
-    document.getElementById('udhari-settle-balance').textContent=fmtAmt(balance);
+    document.getElementById('udhari-settle-balance').textContent=fmtDec(t.balance2);
     const sd=document.getElementById('multi-settle').value;
     const sdFmt=sd?new Date(sd).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'';
     document.getElementById('udhari-settle-date').textContent='Settlement · '+sdFmt;
@@ -1845,43 +1885,50 @@ function buildBillHtml(autoPrint) {
   const name = billEsc(document.getElementById('multi-bor-name').value.trim() || 'Borrower');
   const phone = billEsc(document.getElementById('multi-bor-phone').value.trim());
   const sd = document.getElementById('multi-settle').value || todayStr;
-  let rows = '', hasData = false;
-  let sumP=0, sumI=0, sumRepaid=0, sumRepayInt=0, n=0;
+  let rows = '', n = 0;
+  const ln = (label, amount, cls='') => `<div class="ln ${cls}"><span class="lb">${label}</span><span class="am">${amount}</span></div>`;
   document.querySelectorAll('.udhari-loan').forEach(el => {
     const lid = +el.dataset.lid, r = udhariResults[lid];
     if (!r) return;
-    hasData = true; n++;
-    sumP += r.P; sumI += r.interest;
+    n++;
+    let steps = r.caps.map(c =>
+      ln(`Interest added to principal · ${billDate(c.date)}`, fmtAmt(c.added)) +
+      `<div class="meta">Principal now ${fmtAmt(c.principalAfter)}</div>`).join('');
+    if (r.caps.length || r.payOrder.length)
+      steps += ln(`Interest from ${billDate(r.finalFrom)} (${r.finalPeriod})`, fmtAmt(r.finalInterest));
     const loanCell = `
       <div class="item">
         <div class="ln head"><span class="no">${n}.</span><span class="lb">Loan given</span><span class="am">${fmtAmt(r.P)}</span></div>
         <div class="meta">${billDate(r.fromVal)}</div>
-        <div class="meta">${r.rate}% per month · ${r.type === 'compound' ? ({1:'compounded monthly',3:'compounded every 3 months',6:'compounded every 6 months',12:'compounded yearly'})[r.period] : 'simple'}</div>
-        <div class="ln"><span class="lb">Interest (${r.totalDays} days)</span><span class="am">${fmtAmt(r.interest)}</span></div>
-        <div class="ln strong"><span class="lb">Total</span><span class="am">${fmtAmt(r.P + r.interest)}</span></div>
+        <div class="meta">${r.rate}% per month · ${r.type === 'compound' ? 'compound yearly' : 'simple'}</div>
+        ${steps}
+        ${ln(`Total interest (${r.totalPeriod})`, fmtAmt(r.totalInterest), 'gap')}
+        ${r.totalPaid ? ln('Paid back', '− ' + fmtAmt(r.totalPaid)) : ''}
+        ${ln('Owed', fmtAmt(r.owed), 'strong')}
       </div>`;
-    let repCell = '';
-    if (!r.reps.length) {
-      repCell = `<div class="none">No repayments</div>`;
-    } else {
-      r.reps.forEach((rep, j) => {
-        sumRepaid += rep.amount; sumRepayInt += rep.interest;
-        repCell += `
-          <div class="item">
-            <div class="ln head"><span class="no">${n}.${j+1}</span><span class="lb">Paid</span><span class="am">${fmtAmt(rep.amount)}</span></div>
-            <div class="meta">${billDate(rep.date)}</div>
-            <div class="ln"><span class="lb">Interest (${rep.dDays} days)</span><span class="am">${fmtAmt(rep.interest)}</span></div>
-            <div class="ln strong"><span class="lb">Total</span><span class="am">${fmtAmt(rep.total)}</span></div>
-          </div>`;
-      });
-    }
+    const repIds = Object.keys(udhariLoans[lid].repayments).map(Number)
+      .filter(rid => r.pays[rid] || r.flags[rid])
+      .sort((a, b) => udhariLoans[lid].repayments[a].date.localeCompare(udhariLoans[lid].repayments[b].date));
+    let repCell = repIds.length ? '' : `<div class="none">No repayments</div>`;
+    repIds.forEach((rid, j) => {
+      const p = r.pays[rid], rep = udhariLoans[lid].repayments[rid], flag = r.flags[rid];
+      repCell += `
+        <div class="item">
+          <div class="ln head"><span class="no">${n}.${j+1}</span><span class="lb">Paid</span><span class="am">${fmtAmt(rep.amount)}</span></div>
+          <div class="meta">${billDate(rep.date)}</div>
+          ${p ? ln(`Interest due (${p.period})`, fmtAmt(p.due)) +
+                ln('To interest', fmtAmt(p.toInterest)) +
+                ln('To principal', fmtAmt(p.toPrincipal)) +
+                ln('Principal left', fmtAmt(p.principalAfter), 'strong') +
+                (p.interestLeft > 0.005 ? ln('Interest still unpaid', fmtAmt(p.interestLeft)) : '') : ''}
+          ${flag ? `<div class="flag">${flag}</div>` : ''}
+        </div>`;
+    });
     rows += `<div class="row"><div class="cell">${loanCell}</div><div class="cell">${repCell}</div></div>`;
   });
-  if (!hasData) return null;
-  const sumT = sumP + sumI, balance = sumT - sumRepaid - sumRepayInt;
-  const settleLine = balance >= 0
-    ? `${name} pays you <b>${fmtAmt(balance)}</b>`
-    : `You pay ${name} <b>${fmtAmt(-balance)}</b>`;
+  if (!n) return null;
+  const tot = udhariTotals();
+  const settleLine = `${name} pays you <b>${fmtDec(tot.balance2)}</b> <span class="whole">(${fmt(tot.balanceWhole)} rounded)</span>`;
   return `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FinCalc bill - ${name}</title>
@@ -1919,6 +1966,9 @@ body { font-family: 'Roboto', 'Helvetica Neue', Arial, sans-serif; font-size: 12
 .meta { padding-left: 30px; color: #6b6b6b; font-size: 11.5px; }
 .meta + .ln { margin-top: 4px; }
 .none { color: #8a8a8a; font-style: italic; }
+.ln.gap { margin-top: 6px; }
+.flag { padding-left: 30px; margin-top: 3px; font-weight: 700; color: #b3261e; font-size: 11.5px; }
+.whole { font-size: 13px; color: #555; }
 .totals { margin-top: 18px; border-top: 2px solid #1a1a1a; padding-top: 10px; break-inside: avoid; }
 .totals h2 { font-size: 11.5px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; padding-bottom: 6px; border-bottom: 1px solid #1a1a1a; }
 .totals h3 { font-size: 13px; font-weight: 700; margin: 10px 0 4px; }
@@ -1939,15 +1989,15 @@ ${rows}
 <div class="totals">
   <h2>Totals</h2>
   <h3>Money lent to ${name}</h3>
-  <div class="t"><span>Principal</span><span>${fmtAmt(sumP)}</span></div>
-  <div class="t"><span>Interest</span><span>${fmtAmt(sumI)}</span></div>
-  <div class="t strong"><span>Total</span><span>${fmtAmt(sumT)}</span></div>
-  <div class="t"><span>Received back</span><span>− ${fmtAmt(sumRepaid)}</span></div>
-  <div class="t"><span>Interest on repayments</span><span>− ${fmtAmt(sumRepayInt)}</span></div>
-  <div class="t strong"><span>Balance</span><span>${fmtAmt(balance)}</span></div>
+  <div class="t"><span>Principal</span><span>${fmtAmt(tot.principal)}</span></div>
+  <div class="t"><span>Interest</span><span>${fmtAmt(tot.interest)}</span></div>
+  <div class="t strong"><span>Total</span><span>${fmtAmt(tot.principal + tot.interest)}</span></div>
+  <div class="t"><span>Paid back</span><span>− ${fmtAmt(tot.paid)}</span></div>
+  <div class="t strong"><span>Balance</span><span>${fmtDec(tot.balance2)}</span></div>
+  <div class="t"><span>Balance, whole rupees</span><span>${fmt(tot.balanceWhole)}</span></div>
 </div>
 <div class="settle"><div class="settle-date">Settlement · ${billDate(sd)}</div><div class="settle-line">${settleLine}</div></div>
-<div class="foot">Generated with FinCalc on ${billDate(todayStr)}</div>
+<div class="foot">Interest is charged on the outstanding principal using 30-day months. Repayments clear interest due first, then principal.<br>Generated with FinCalc on ${billDate(todayStr)}</div>
 </div>
 ${autoPrint ? `<script>window.addEventListener('load',function(){(document.fonts?document.fonts.ready:Promise.resolve()).then(function(){setTimeout(function(){window.print();},150);});});<\/script>` : ''}
 </body></html>`;
