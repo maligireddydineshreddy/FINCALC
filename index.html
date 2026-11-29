@@ -830,7 +830,7 @@ body::before {
         <label class="field-label" for="emi-principal">Loan Amount</label>
         <div class="input-wrap">
           <span class="input-prefix">₹</span>
-          <input class="text-input has-prefix" type="text" id="emi-principal" inputmode="numeric" autocomplete="off">
+          <input class="text-input has-prefix" type="text" id="emi-principal" inputmode="decimal" autocomplete="off">
         </div>
       </div>
       <div class="card-divider"></div>
@@ -887,7 +887,7 @@ body::before {
           <label class="field-label" for="int-principal">Principal Amount</label>
           <div class="input-wrap">
             <span class="input-prefix">₹</span>
-            <input class="text-input has-prefix" type="text" id="int-principal" inputmode="numeric" autocomplete="off">
+            <input class="text-input has-prefix" type="text" id="int-principal" inputmode="decimal" autocomplete="off">
           </div>
         </div>
         <div class="card-divider"></div>
@@ -963,7 +963,7 @@ body::before {
         <div class="loan-badge loan-badge-a">Loan A</div>
         <div class="field" style="margin-top:12px;">
           <label class="field-label" for="la-principal">Amount</label>
-          <div class="input-wrap"><span class="input-prefix">₹</span><input class="text-input has-prefix" type="text" id="la-principal" inputmode="numeric" autocomplete="off"></div>
+          <div class="input-wrap"><span class="input-prefix">₹</span><input class="text-input has-prefix" type="text" id="la-principal" inputmode="decimal" autocomplete="off"></div>
         </div>
         <div class="card-divider"></div>
         <div class="field">
@@ -980,7 +980,7 @@ body::before {
         <div class="loan-badge loan-badge-b">Loan B</div>
         <div class="field" style="margin-top:12px;">
           <label class="field-label" for="lb-principal">Amount</label>
-          <div class="input-wrap"><span class="input-prefix">₹</span><input class="text-input has-prefix" type="text" id="lb-principal" inputmode="numeric" autocomplete="off"></div>
+          <div class="input-wrap"><span class="input-prefix">₹</span><input class="text-input has-prefix" type="text" id="lb-principal" inputmode="decimal" autocomplete="off"></div>
         </div>
         <div class="card-divider"></div>
         <div class="field">
@@ -1122,15 +1122,21 @@ const fmtDec = n => '₹' + n.toLocaleString('en-IN', {minimumFractionDigits: 2,
 function setHidden(id, hide) { document.getElementById(id).hidden = hide; }
 
 function fmtIndian(raw) {
-  const digits = raw.replace(/[^0-9]/g, '').replace(/^0+(\d)/, '$1');
-  if (!digits) return '';
-  if (digits.length <= 3) return digits;
-  const last3 = digits.slice(-3);
-  let rest = digits.slice(0, -3);
-  const parts = [];
-  while (rest.length > 2) { parts.unshift(rest.slice(-2)); rest = rest.slice(0, -2); }
-  if (rest) parts.unshift(rest);
-  return parts.join(',') + ',' + last3;
+  const clean = raw.replace(/[^0-9.]/g, '');
+  const dot = clean.indexOf('.');
+  let digits = (dot === -1 ? clean : clean.slice(0, dot)).replace(/^0+(\d)/, '$1');
+  const paise = dot === -1 ? null : clean.slice(dot + 1).replace(/\./g, '').slice(0, 2);
+  if (!digits && paise === null) return '';
+  if (!digits) digits = '0';
+  let grouped = digits;
+  if (digits.length > 3) {
+    let rest = digits.slice(0, -3);
+    const parts = [];
+    while (rest.length > 2) { parts.unshift(rest.slice(-2)); rest = rest.slice(0, -2); }
+    if (rest) parts.unshift(rest);
+    grouped = parts.join(',') + ',' + digits.slice(-3);
+  }
+  return paise === null ? grouped : grouped + '.' + paise;
 }
 
 function parseAmt(id) { return parseFloat(document.getElementById(id).value.replace(/,/g, '')) || 0; }
@@ -1444,8 +1450,8 @@ function udhariSettle() {
   return document.getElementById('multi-settle').value || todayStr;
 }
 
-// Outstanding-balance method: interest = outstanding principal × rate% × days/30 on a 30/360
-// calendar; yearly compounding on loan anniversaries; repayments clear interest, then principal.
+// Interest = FLOOR(outstanding principal / 100) × rate × days/30 on a 30/360 calendar;
+// yearly compounding on loan anniversaries; repayments clear interest, then principal.
 function parseISO(s) { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); }
 function toISO(t) { return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`; }
 
@@ -1492,7 +1498,9 @@ function runLedger(d, settleISO) {
   // periodStart: latest anniversary or payment, i.e. where the current interest due began
   let last = L, periodStart = L, annivNo = 1;
   const caps = [], pays = {}, flags = {};
-  const interestBetween = (a, b) => principal * d.rate / 100 * calcDays(a, b) / 30;
+  // Interest only on complete ₹100s; snap to paise first so float noise can't drop a hundred
+  const hundreds = A => Math.floor(Math.round(A * 100) / 10000);
+  const interestBetween = (a, b) => hundreds(principal) * d.rate * calcDays(a, b) / 30;
   const nextAnniv = () => new Date(L.getFullYear() + annivNo, L.getMonth(), L.getDate());
 
   function accrueTo(t) {
@@ -1625,7 +1633,7 @@ function udhariAddLoan() {
       <div class="multi-loan-top">
         <div class="field">
           <label class="field-label" for="ul-p-${lid}">Amount</label>
-          <div class="input-wrap"><span class="input-prefix">₹</span><input class="text-input has-prefix" type="text" id="ul-p-${lid}" inputmode="numeric" autocomplete="off" placeholder="0"></div>
+          <div class="input-wrap"><span class="input-prefix">₹</span><input class="text-input has-prefix" type="text" id="ul-p-${lid}" inputmode="decimal" autocomplete="off" placeholder="0"></div>
         </div>
         <div class="field">
           <label class="field-label" for="ul-rate-${lid}">Rate</label>
@@ -1692,7 +1700,7 @@ function udhariAddRepayment(lid) {
     <div class="multi-loan-dates">
       <div class="field">
         <label class="field-label" for="ur-amt-${rid}">Amount</label>
-        <div class="input-wrap"><span class="input-prefix">₹</span><input class="text-input has-prefix" type="text" id="ur-amt-${rid}" inputmode="numeric" autocomplete="off" placeholder="0"></div>
+        <div class="input-wrap"><span class="input-prefix">₹</span><input class="text-input has-prefix" type="text" id="ur-amt-${rid}" inputmode="decimal" autocomplete="off" placeholder="0"></div>
       </div>
       <div class="field">
         <div class="field-label">Date Paid</div>
@@ -1889,7 +1897,7 @@ ${rows}
   <div class="t"><span>Balance, whole rupees</span><span>${fmt(tot.balanceWhole)}</span></div>
 </div>
 <div class="settle"><div class="settle-date">Settlement · ${billDate(sd)}</div><div class="settle-line">${settleLine}</div></div>
-<div class="foot">Interest is charged on the outstanding principal using 30-day months. Repayments clear interest due first, then principal.<br>Generated with FinCalc on ${billDate(todayStr)}</div>
+<div class="foot">Interest is charged on each complete ₹100 of outstanding principal using 30-day months. Repayments clear interest due first, then principal.<br>Generated with FinCalc on ${billDate(todayStr)}</div>
 </div>
 ${autoPrint ? `<script>window.addEventListener('load',function(){(document.fonts?document.fonts.ready:Promise.resolve()).then(function(){setTimeout(function(){window.print();},150);});});<\/script>` : ''}
 </body></html>`;
