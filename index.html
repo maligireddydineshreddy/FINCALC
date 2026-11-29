@@ -1558,20 +1558,30 @@ function udhariSettle() {
   return document.getElementById('multi-settle').value || todayStr;
 }
 
-// Same rules as the Interest tab with fractions and exemption off
+// Udhari method: FLOOR(amount/100) × rate per month, 30-day months, exact paise kept
 function loanInterest(P, rate, d1, d2, type, period) {
   const {years, months, days} = calcPeriod(d1, d2);
   const allMonths = years*12 + months;
   if (type !== 'compound' || allMonths < period) {
     const M = monthlyM(P, rate, false);
-    return roundHalfUp(allMonths*M + days*M/30);
+    return allMonths*M + days*M/30;
   }
   let count = period === 12 ? years : Math.floor(allMonths/period);
   const rem = period === 12 ? months : allMonths % period;
   let A = P;
   while (count > 0) { A += monthlyM(A, rate, false) * period; count--; }
   const M = monthlyM(A, rate, false);
-  return roundHalfUp(A + rem*M + days*M/30 - P);
+  return A + rem*M + days*M/30 - P;
+}
+
+function calcDays(d1, d2) {
+  const {years, months, days} = calcPeriod(d1, d2);
+  return years*360 + months*30 + days;
+}
+
+function fmtAmt(n) {
+  const r = Math.round(n*100)/100;
+  return r % 1 === 0 ? fmt(r) : fmtDec(r);
 }
 
 function udhariSetType(lid, type) {
@@ -1594,15 +1604,17 @@ function calcUdhariLoan(lid) {
   const d1 = new Date(d.fromVal), d2 = new Date(toVal);
   if (d2 <= d1) return null;
   const interest = loanInterest(d.P, d.rate, d1, d2, d.type, d.period);
-  const totalDays = Math.round((d2-d1)/86400000);
+  const totalDays = calcDays(d1, d2);
   const reps = [];
   let totalRepaid=0, totalRepayInt=0;
   Object.entries(d.repayments).forEach(([rid, rep]) => {
     if (!rep.amount || !rep.date) return;
     const dRep = new Date(rep.date);
     if (dRep <= d1) return;
-    const repInt = loanInterest(rep.amount, d.rate, d1, dRep, d.type, d.period);
-    const dDays = Math.round((dRep-d1)/86400000);
+    // Money returned early earns the borrower interest from the paid date until settlement
+    const early = dRep < d2;
+    const repInt = early ? loanInterest(rep.amount, d.rate, dRep, d2, d.type, d.period) : 0;
+    const dDays = early ? calcDays(dRep, d2) : 0;
     reps.push({rid, amount:rep.amount, date:rep.date, interest:repInt, total:rep.amount+repInt, dDays});
     totalRepaid += rep.amount; totalRepayInt += repInt;
   });
@@ -1618,13 +1630,13 @@ function refreshLoan(lid) {
     resDiv.innerHTML = `<div class="multi-res-item"><div class="multi-res-val" style="color:var(--fg-muted)">—</div></div>`;
   } else {
     resDiv.innerHTML = `
-      <div class="multi-res-item"><div class="multi-res-label">Interest (${result.totalDays} d)</div><div class="multi-res-val positive">${fmt(result.interest)}</div></div>
-      <div class="multi-res-item"><div class="multi-res-label">Total</div><div class="multi-res-val">${fmt(result.P+result.interest)}</div></div>`;
+      <div class="multi-res-item"><div class="multi-res-label">Interest (${result.totalDays} d)</div><div class="multi-res-val positive">${fmtAmt(result.interest)}</div></div>
+      <div class="multi-res-item"><div class="multi-res-label">Total</div><div class="multi-res-val">${fmtAmt(result.P+result.interest)}</div></div>`;
     result.reps.forEach(rep => {
       const rDiv = document.getElementById('udhari-rres-'+rep.rid);
       if (rDiv) rDiv.innerHTML = `
-        <div class="multi-res-item"><div class="multi-res-label">Interest (${rep.dDays} d)</div><div class="multi-res-val">${fmt(rep.interest)}</div></div>
-        <div class="multi-res-item"><div class="multi-res-label">Total</div><div class="multi-res-val">${fmt(rep.total)}</div></div>`;
+        <div class="multi-res-item"><div class="multi-res-label">Interest (${rep.dDays} d)</div><div class="multi-res-val">${fmtAmt(rep.interest)}</div></div>
+        <div class="multi-res-item"><div class="multi-res-label">Total</div><div class="multi-res-val">${fmtAmt(rep.total)}</div></div>`;
     });
   }
   updateGrandSummary();
@@ -1793,14 +1805,14 @@ function updateGrandSummary() {
     const sumT=sumP+sumI, balance=sumT-sumRepaid-sumRepayInt;
     const name=document.getElementById('multi-bor-name').value.trim()||'Borrower';
     document.getElementById('udhari-sum-for').textContent='Money lent to '+name;
-    document.getElementById('udhari-sum-p').textContent=fmt(sumP);
-    document.getElementById('udhari-sum-i').textContent=fmt(sumI);
-    document.getElementById('udhari-sum-t').textContent=fmt(sumT);
-    document.getElementById('udhari-sum-repaid').textContent='− '+fmt(sumRepaid);
-    document.getElementById('udhari-sum-repay-int').textContent='− '+fmt(sumRepayInt);
-    document.getElementById('udhari-sum-balance').textContent=fmt(balance);
+    document.getElementById('udhari-sum-p').textContent=fmtAmt(sumP);
+    document.getElementById('udhari-sum-i').textContent=fmtAmt(sumI);
+    document.getElementById('udhari-sum-t').textContent=fmtAmt(sumT);
+    document.getElementById('udhari-sum-repaid').textContent='− '+fmtAmt(sumRepaid);
+    document.getElementById('udhari-sum-repay-int').textContent='− '+fmtAmt(sumRepayInt);
+    document.getElementById('udhari-sum-balance').textContent=fmtAmt(balance);
     document.getElementById('udhari-settle-name').textContent=name;
-    document.getElementById('udhari-settle-balance').textContent=fmt(balance);
+    document.getElementById('udhari-settle-balance').textContent=fmtAmt(balance);
     const sd=document.getElementById('multi-settle').value;
     const sdFmt=sd?new Date(sd).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'';
     document.getElementById('udhari-settle-date').textContent='Settlement · '+sdFmt;
@@ -1841,11 +1853,11 @@ function buildBillHtml(autoPrint) {
     sumP += r.P; sumI += r.interest;
     const loanCell = `
       <div class="item">
-        <div class="ln head"><span class="no">${n}.</span><span class="lb">Loan given</span><span class="am">${fmt(r.P)}</span></div>
+        <div class="ln head"><span class="no">${n}.</span><span class="lb">Loan given</span><span class="am">${fmtAmt(r.P)}</span></div>
         <div class="meta">${billDate(r.fromVal)}</div>
         <div class="meta">${r.rate}% per month · ${r.type === 'compound' ? ({1:'compounded monthly',3:'compounded every 3 months',6:'compounded every 6 months',12:'compounded yearly'})[r.period] : 'simple'}</div>
-        <div class="ln"><span class="lb">Interest (${r.totalDays} days)</span><span class="am">${fmt(r.interest)}</span></div>
-        <div class="ln strong"><span class="lb">Total</span><span class="am">${fmt(r.P + r.interest)}</span></div>
+        <div class="ln"><span class="lb">Interest (${r.totalDays} days)</span><span class="am">${fmtAmt(r.interest)}</span></div>
+        <div class="ln strong"><span class="lb">Total</span><span class="am">${fmtAmt(r.P + r.interest)}</span></div>
       </div>`;
     let repCell = '';
     if (!r.reps.length) {
@@ -1855,10 +1867,10 @@ function buildBillHtml(autoPrint) {
         sumRepaid += rep.amount; sumRepayInt += rep.interest;
         repCell += `
           <div class="item">
-            <div class="ln head"><span class="no">${n}.${j+1}</span><span class="lb">Paid</span><span class="am">${fmt(rep.amount)}</span></div>
+            <div class="ln head"><span class="no">${n}.${j+1}</span><span class="lb">Paid</span><span class="am">${fmtAmt(rep.amount)}</span></div>
             <div class="meta">${billDate(rep.date)}</div>
-            <div class="ln"><span class="lb">Interest (${rep.dDays} days)</span><span class="am">${fmt(rep.interest)}</span></div>
-            <div class="ln strong"><span class="lb">Total</span><span class="am">${fmt(rep.total)}</span></div>
+            <div class="ln"><span class="lb">Interest (${rep.dDays} days)</span><span class="am">${fmtAmt(rep.interest)}</span></div>
+            <div class="ln strong"><span class="lb">Total</span><span class="am">${fmtAmt(rep.total)}</span></div>
           </div>`;
       });
     }
@@ -1867,8 +1879,8 @@ function buildBillHtml(autoPrint) {
   if (!hasData) return null;
   const sumT = sumP + sumI, balance = sumT - sumRepaid - sumRepayInt;
   const settleLine = balance >= 0
-    ? `${name} pays you <b>${fmt(balance)}</b>`
-    : `You pay ${name} <b>${fmt(-balance)}</b>`;
+    ? `${name} pays you <b>${fmtAmt(balance)}</b>`
+    : `You pay ${name} <b>${fmtAmt(-balance)}</b>`;
   return `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FinCalc bill - ${name}</title>
@@ -1926,12 +1938,12 @@ ${rows}
 <div class="totals">
   <h2>Totals</h2>
   <h3>Money lent to ${name}</h3>
-  <div class="t"><span>Principal</span><span>${fmt(sumP)}</span></div>
-  <div class="t"><span>Interest</span><span>${fmt(sumI)}</span></div>
-  <div class="t strong"><span>Total</span><span>${fmt(sumT)}</span></div>
-  <div class="t"><span>Received back</span><span>− ${fmt(sumRepaid)}</span></div>
-  <div class="t"><span>Interest on repayments</span><span>− ${fmt(sumRepayInt)}</span></div>
-  <div class="t strong"><span>Balance</span><span>${fmt(balance)}</span></div>
+  <div class="t"><span>Principal</span><span>${fmtAmt(sumP)}</span></div>
+  <div class="t"><span>Interest</span><span>${fmtAmt(sumI)}</span></div>
+  <div class="t strong"><span>Total</span><span>${fmtAmt(sumT)}</span></div>
+  <div class="t"><span>Received back</span><span>− ${fmtAmt(sumRepaid)}</span></div>
+  <div class="t"><span>Interest on repayments</span><span>− ${fmtAmt(sumRepayInt)}</span></div>
+  <div class="t strong"><span>Balance</span><span>${fmtAmt(balance)}</span></div>
 </div>
 <div class="settle"><div class="settle-date">Settlement · ${billDate(sd)}</div><div class="settle-line">${settleLine}</div></div>
 <div class="foot">Generated with FinCalc on ${billDate(todayStr)}</div>
