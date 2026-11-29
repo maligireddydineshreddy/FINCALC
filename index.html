@@ -1381,7 +1381,8 @@ function calcPeriod(d1, d2) {
 // Monthly interest on amount A
 function monthlyM(A, rate, allowFracs) {
   if (allowFracs) return (A / 100) * rate;
-  return Math.floor(A / 100) * rate;
+  // Snap to whole paise first so float noise (1999.9999…) can't make FLOOR drop a hundred
+  return Math.floor(Math.round(A * 100) / 10000) * rate;
 }
 
 // Half-up rounding to whole rupees
