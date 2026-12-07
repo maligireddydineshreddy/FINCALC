@@ -781,6 +781,12 @@ body::before {
   font-weight: 600;
   color: var(--fg);
 }
+#picker-error {
+  margin: -4px 20px 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #dc2626;
+}
 #picker-done {
   padding: 8px 18px;
   background: var(--accent);
@@ -1368,6 +1374,7 @@ body::before {
       <span id="picker-title">Select Date</span>
       <button id="picker-done">Done</button>
     </div>
+    <div id="picker-error" hidden></div>
     <div class="picker-col-labels">
       <div class="picker-col-label">Day</div>
       <div class="picker-col-label">Month</div>
@@ -1664,9 +1671,14 @@ snapCol(dayCol); snapCol(moCol); snapCol(yrCol);
 
 function formatDisplay(d, m, y) { return `${String(d).padStart(2,'0')} ${MONTHS[m]} ${y}`; }
 
-function openPicker(fieldId, title, onSave) {
+// limits = { min, max, minMsg, maxMsg } with ISO dates; Done refuses a date outside them.
+let pickerLimits = null;
+
+function openPicker(fieldId, title, onSave, limits) {
   pickerTarget = fieldId;
   pickerOnSave = onSave || null;
+  pickerLimits = limits || null;
+  setHidden('picker-error', true);
   const val = document.getElementById(fieldId).value;
   let d, m, y;
   if (val) { const p = val.split('-'); y=parseInt(p[0]); m=parseInt(p[1])-1; d=parseInt(p[2]); }
@@ -1692,6 +1704,13 @@ function closePicker(save) {
     // The day column always lists 31; snap e.g. 31 Feb to the month's last day instead of rolling into March.
     const d=Math.max(1,Math.min(new Date(y, m+1, 0).getDate(),getIdx(dayCol)+1));
     const dateStr = `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const L = pickerLimits;
+    const err = L && L.min && dateStr < L.min ? L.minMsg : L && L.max && dateStr > L.max ? L.maxMsg : null;
+    if (err) {
+      const e = document.getElementById('picker-error');
+      e.textContent = err; e.hidden = false;
+      return;
+    }
     document.getElementById(pickerTarget).value = dateStr;
     const btn = document.getElementById(pickerTarget+'-btn');
     btn.querySelector('span').textContent = formatDisplay(d,m,y);
@@ -1932,6 +1951,24 @@ function udhariSetType(lid, type) {
   refreshLoan(lid);
 }
 
+// A repayment can't predate its loan, so the loan date can't move past its earliest repayment.
+function pickLoanDate(lid) {
+  const dates = Object.values(udhariLoans[lid].repayments).map(r => r.date).filter(Boolean).sort();
+  const max = dates[0];
+  openPicker(`ul-from-${lid}`, 'Given Date', () => {
+    udhariLoans[lid].fromVal = document.getElementById(`ul-from-${lid}`).value;
+    refreshLoan(lid);
+  }, max ? { max, maxMsg: `Loan date can't be after a repayment (${billDate(max)})` } : null);
+}
+
+function pickRepayDate(lid, rid) {
+  const min = udhariLoans[lid].fromVal;
+  openPicker(`ur-date-${rid}`, 'Date Paid', () => {
+    udhariLoans[lid].repayments[rid].date = document.getElementById(`ur-date-${rid}`).value;
+    refreshLoan(lid);
+  }, min ? { min, minMsg: `Repayment can't be before the loan date (${billDate(min)})` } : null);
+}
+
 function calcUdhariLoan(lid) {
   const d = udhariLoans[lid];
   if (!d || !d.P || !d.rate || !d.fromVal) return null;
@@ -2130,7 +2167,7 @@ function udhariAddLoan() {
       </div>
       <div class="field">
         <div class="field-label">Given Date</div>
-        <button class="date-btn" id="ul-from-${lid}-btn" onclick="openPicker('ul-from-${lid}','Given Date',function(){udhariLoans[${lid}].fromVal=document.getElementById('ul-from-${lid}').value;refreshLoan(${lid})})">
+        <button class="date-btn" id="ul-from-${lid}-btn" onclick="pickLoanDate(${lid})">
           <span>Select date</span>${CAL_SVG}
         </button>
         <input type="hidden" id="ul-from-${lid}">
@@ -2185,7 +2222,7 @@ function udhariAddRepayment(lid) {
       </div>
       <div class="field">
         <div class="field-label">Date Paid</div>
-        <button class="date-btn has-value" id="ur-date-${rid}-btn" onclick="openPicker('ur-date-${rid}','Date Paid',function(){udhariLoans[${lid}].repayments[${rid}].date=document.getElementById('ur-date-${rid}').value;refreshLoan(${lid})})">
+        <button class="date-btn has-value" id="ur-date-${rid}-btn" onclick="pickRepayDate(${lid},${rid})">
           <span>${todayDisplay}</span>${CAL_SVG}
         </button>
         <input type="hidden" id="ur-date-${rid}" value="${todayStr}">
