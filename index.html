@@ -90,7 +90,7 @@ body::before {
   justify-content: space-between;
 }
 
-.logo { display: flex; align-items: center; gap: 10px; }
+.logo { display: flex; align-items: center; gap: 10px; cursor: pointer; }
 .logo-icon {
   width: 32px; height: 32px;
   background: var(--fg);
@@ -1242,6 +1242,7 @@ document.querySelectorAll('.service-tile').forEach(tile => {
 });
 
 backBtn.addEventListener('click', goHome);
+document.querySelector('.logo').addEventListener('click', goHome);
 
 const fmt = n => '₹' + Math.round(n).toLocaleString('en-IN');
 const fmtDec = n => '₹' + n.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
