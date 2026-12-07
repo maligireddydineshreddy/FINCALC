@@ -2211,14 +2211,15 @@ function udhariRemoveRepayment(rid, lid) {
 }
 
 function udhariTotals() {
-  let principal=0, interest=0, paidCredit=0, net=0, count=0;
+  let principal=0, interest=0, paidCredit=0, received=0, repInterest=0, net=0, count=0;
   Object.values(udhariResults).forEach(r => {
     if (!r) return;
     principal+=r.P; interest+=r.principalInterest;
-    paidCredit+=r.repaidTotal; net+=r.netOutstanding; count++;
+    paidCredit+=r.repaidTotal; received+=r.totalRepaid; repInterest+=r.totalRepaidInterest;
+    net+=r.netOutstanding; count++;
   });
   const balance2 = round2(net);
-  return {principal, interest, paid: paidCredit, count, balance2, balanceWhole: Math.round(balance2)};
+  return {principal, interest, paid: paidCredit, received, repInterest, count, balance2, balanceWhole: Math.round(balance2)};
 }
 
 function updateGrandSummary() {
@@ -2273,27 +2274,14 @@ function buildBillHtml(autoPrint) {
     const lid = +el.dataset.lid, r = udhariResults[lid];
     if (!r) return;
     n++;
-    let steps = '';
-    if (r.type === 'compound' && r.principalSteps.length > 1) {
-      r.principalSteps.forEach(s => {
-        if (s.type === 'year')
-          steps += ln(`Interest, year ${s.num}`, fmtAmt(s.interest)) +
-                   `<div class="meta">Principal now ${fmtAmt(s.principalAfter)}</div>`;
-        else if (s.type === 'rem' && s.days > 0)
-          steps += ln(`Interest, remaining ${s.days} days`, fmtAmt(s.interest));
-      });
-    }
     const typeLbl = r.type === 'compound' ? 'compound yearly' : r.type === 'simple' ? 'simple' : 'no interest';
     const loanCell = `
       <div class="item">
         <div class="ln head"><span class="no">${n}.</span><span class="lb">Loan given</span><span class="am">${fmtAmt(r.P)}</span></div>
         <div class="meta">${billDate(r.fromVal)}</div>
         <div class="meta">${r.rate}% per month · ${typeLbl}</div>
-        ${steps}
-        ${ln(`Total interest (${r.totalPeriod})`, fmtAmt(r.principalInterest), 'gap')}
+        ${ln(`Total interest (${r.totalPeriod})`, fmtAmt(r.principalInterest))}
         ${ln('Loan + interest', fmtAmt(r.principalTotal), 'strong')}
-        ${r.totalRepaid > 0 ? ln('Repaid (incl. credit)', '− ' + fmtAmt(r.repaidTotal)) : ''}
-        ${ln(r.isOverpaid ? 'Overpaid' : 'Net owed', fmtDec(r.netOutstanding), r.isOverpaid ? '' : 'strong')}
       </div>`;
     const repIds = Object.keys(udhariLoans[lid].repayments).map(Number)
       .filter(rid => r.repaymentResults[rid] || r.flags[rid])
@@ -2305,8 +2293,8 @@ function buildBillHtml(autoPrint) {
         <div class="item">
           <div class="ln head"><span class="no">${n}.${j+1}</span><span class="lb">Paid</span><span class="am">${fmtAmt(rep.amount)}</span></div>
           <div class="meta">${billDate(rep.date)}</div>
-          ${p ? ln(`Interest credit (${p.pLabel})`, fmtAmt(p.interest)) +
-                ln('Total credit', fmtAmt(p.amount + p.interest), 'strong') : ''}
+          ${p ? ln(`Interest on repaid (${p.pLabel})`, fmtAmt(p.interest)) +
+                ln('Total', fmtAmt(p.amount + p.interest), 'strong') : ''}
           ${flag ? `<div class="flag">${billEsc(flag)}</div>` : ''}
         </div>`;
     });
@@ -2314,7 +2302,9 @@ function buildBillHtml(autoPrint) {
   });
   if (!n) return null;
   const tot = udhariTotals();
-  const settleLine = `${name} pays you <b>${fmtDec(tot.balance2)}</b> <span class="whole">(${fmt(tot.balanceWhole)} rounded)</span>`;
+  const settleLine = tot.balance2 < 0
+    ? `You owe ${name} <b>${fmtDec(-tot.balance2)}</b>`
+    : `${name} pays you <b>${fmtDec(tot.balance2)}</b>`;
   return `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FinCalc bill - ${name}</title>
@@ -2351,9 +2341,7 @@ body { font-family: 'Roboto', 'Helvetica Neue', Arial, sans-serif; font-size: 12
 .meta { padding-left: 30px; color: #6b6b6b; font-size: 11.5px; }
 .meta + .ln { margin-top: 4px; }
 .none { color: #8a8a8a; font-style: italic; }
-.ln.gap { margin-top: 6px; }
 .flag { padding-left: 30px; margin-top: 3px; font-weight: 700; color: #b3261e; font-size: 11.5px; }
-.whole { font-size: 13px; color: #555; }
 .totals { margin-top: 18px; border-top: 2px solid #1a1a1a; padding-top: 10px; break-inside: avoid; }
 .totals h2 { font-size: 11.5px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; padding-bottom: 6px; border-bottom: 1px solid #1a1a1a; }
 .totals h3 { font-size: 13px; font-weight: 700; margin: 10px 0 4px; }
@@ -2362,6 +2350,7 @@ body { font-family: 'Roboto', 'Helvetica Neue', Arial, sans-serif; font-size: 12
 .settle { margin-top: 16px; border: 1.5px solid #1a1a1a; border-radius: 4px; padding: 12px 14px; break-inside: avoid; }
 .settle-date { font-size: 11.5px; font-weight: 700; }
 .settle-line { font-size: 17px; margin-top: 4px; }
+@media print { .page { width: auto; min-height: 0; } }
 @media screen { body { background: #ececec; } .page { background: #fff; margin: 16px auto; box-shadow: 0 1px 4px rgba(0,0,0,.12); } }
 @media screen and (max-width: 820px) { .page { width: 100%; min-height: 0; margin: 0; padding: 20px 16px; box-shadow: none; } }
 </style></head><body><div class="page">
@@ -2374,11 +2363,13 @@ ${rows}
   <h2>Totals</h2>
   <h3>Money lent to ${name}</h3>
   <div class="t"><span>Principal</span><span>${fmtAmt(tot.principal)}</span></div>
-  <div class="t"><span>Interest</span><span>${fmtAmt(tot.interest)}</span></div>
+  <div class="t"><span>Total interest</span><span>${fmtAmt(tot.interest)}</span></div>
   <div class="t strong"><span>Total</span><span>${fmtAmt(tot.principal + tot.interest)}</span></div>
-  <div class="t"><span>Repaid (incl. interest credit)</span><span>− ${fmtAmt(tot.paid)}</span></div>
+  ${tot.received > 0 ? `
+  <div class="t"><span>Received back</span><span>${fmtAmt(tot.received)}</span></div>
+  <div class="t"><span>Interest on repaid</span><span>${fmtAmt(tot.repInterest)}</span></div>
+  <div class="t strong"><span>Total repaid</span><span>− ${fmtAmt(tot.paid)}</span></div>` : ''}
   <div class="t strong"><span>Balance</span><span>${fmtDec(tot.balance2)}</span></div>
-  <div class="t"><span>Balance, whole rupees</span><span>${fmt(tot.balanceWhole)}</span></div>
 </div>
 <div class="settle"><div class="settle-date">Settlement · ${billDate(sd)}</div><div class="settle-line">${settleLine}</div></div></div>
 ${autoPrint ? `<script>window.addEventListener('load',function(){(document.fonts?document.fonts.ready:Promise.resolve()).then(function(){setTimeout(function(){window.print();},150);});});<\/script>` : ''}
