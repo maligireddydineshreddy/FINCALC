@@ -781,12 +781,6 @@ body::before {
   font-weight: 600;
   color: var(--fg);
 }
-#picker-error {
-  margin: -4px 20px 10px;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: #dc2626;
-}
 #picker-done {
   padding: 8px 18px;
   background: var(--accent);
@@ -1328,7 +1322,7 @@ body::before {
       </div>
       <div class="field" style="margin-top:10px;">
         <div class="field-label">Settlement Date</div>
-        <button class="date-btn has-value" id="multi-settle-btn" onclick="openPicker('multi-settle','Settlement Date',updateAllLoans)">
+        <button class="date-btn has-value" id="multi-settle-btn" onclick="pickSettleDate()">
           <span id="multi-settle-display">—</span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
         </button>
@@ -1374,7 +1368,6 @@ body::before {
       <span id="picker-title">Select Date</span>
       <button id="picker-done">Done</button>
     </div>
-    <div id="picker-error" hidden></div>
     <div class="picker-col-labels">
       <div class="picker-col-label">Day</div>
       <div class="picker-col-label">Month</div>
@@ -1645,72 +1638,90 @@ let pickerTarget = null, pickerOnSave = null;
 
 function spacer() { const d = document.createElement('div'); d.className = 'picker-item picker-spacer'; return d; }
 
-function buildCol(col, items) {
-  col.innerHTML = '';
-  col.appendChild(spacer()); col.appendChild(spacer());
-  items.forEach((label, i) => {
-    const div = document.createElement('div');
-    div.className = 'picker-item';
-    div.textContent = label;
-    div.addEventListener('click', () => col.scrollTo({ top: i * ITEM_H, behavior: 'smooth' }));
-    col.appendChild(div);
-  });
-  col.appendChild(spacer()); col.appendChild(spacer());
+// Each column holds only the values allowed by pickerLimits; col._vals maps a row index to its value.
+function setCol(col, vals, label, want) {
+  const key = vals.join(',');
+  let idx = vals.indexOf(want);
+  if (idx < 0) idx = want < vals[0] ? 0 : vals.length - 1;
+  if (col._key !== key) {
+    col._key = key; col._vals = vals;
+    col.innerHTML = '';
+    col.appendChild(spacer()); col.appendChild(spacer());
+    vals.forEach((v, i) => {
+      const div = document.createElement('div');
+      div.className = 'picker-item';
+      div.textContent = label(v);
+      div.addEventListener('click', () => col.scrollTo({ top: i * ITEM_H, behavior: 'smooth' }));
+      col.appendChild(div);
+    });
+    col.appendChild(spacer()); col.appendChild(spacer());
+  }
+  if (getIdx(col) !== idx) col.scrollTop = idx * ITEM_H;
 }
 
 function getIdx(col) { return Math.round(col.scrollTop / ITEM_H); }
+function getVal(col) { const v = col._vals; return v[Math.max(0, Math.min(v.length - 1, getIdx(col)))]; }
+
+const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+const isoParts = s => { const [y, m, d] = s.split('-').map(Number); return { y, m: m - 1, d }; };
+
+function syncCols(y, m, d) {
+  const lo = pickerLimits && pickerLimits.min ? isoParts(pickerLimits.min) : { y: YEAR_START, m: 0, d: 1 };
+  const hi = pickerLimits && pickerLimits.max ? isoParts(pickerLimits.max) : { y: YEAR_END, m: 11, d: 31 };
+  setCol(yrCol, range(lo.y, hi.y), String, y);
+  y = getVal(yrCol);
+  setCol(moCol, range(y === lo.y ? lo.m : 0, y === hi.y ? hi.m : 11), v => MONTHS[v], m);
+  m = getVal(moCol);
+  const dim = new Date(y, m + 1, 0).getDate();
+  const dLo = y === lo.y && m === lo.m ? lo.d : 1;
+  const dHi = y === hi.y && m === hi.m ? Math.min(hi.d, dim) : dim;
+  setCol(dayCol, range(dLo, dHi), v => String(v).padStart(2, '0'), d);
+}
 
 function snapCol(col) {
   let t;
   col.addEventListener('scroll', () => {
     clearTimeout(t);
-    t = setTimeout(() => col.scrollTo({ top: getIdx(col) * ITEM_H, behavior: 'smooth' }), 120);
+    t = setTimeout(() => {
+      col.scrollTo({ top: getIdx(col) * ITEM_H, behavior: 'smooth' });
+      if (col !== dayCol && col._vals) syncCols(getVal(yrCol), getVal(moCol), getVal(dayCol));
+    }, 120);
   });
 }
 snapCol(dayCol); snapCol(moCol); snapCol(yrCol);
 
 function formatDisplay(d, m, y) { return `${String(d).padStart(2,'0')} ${MONTHS[m]} ${y}`; }
 
-// limits = { min, max, minMsg, maxMsg } with ISO dates; Done refuses a date outside them.
+// limits = { min, max } as ISO dates; the wheels only offer dates inside them.
 let pickerLimits = null;
 
 function openPicker(fieldId, title, onSave, limits) {
   pickerTarget = fieldId;
   pickerOnSave = onSave || null;
   pickerLimits = limits || null;
-  setHidden('picker-error', true);
   const val = document.getElementById(fieldId).value;
-  let d, m, y;
-  if (val) { const p = val.split('-'); y=parseInt(p[0]); m=parseInt(p[1])-1; d=parseInt(p[2]); }
-  else { const now = new Date(); y=now.getFullYear(); m=now.getMonth(); d=now.getDate(); }
-  buildCol(dayCol, Array.from({length:31},(_,i)=>String(i+1).padStart(2,'0')));
-  buildCol(moCol, MONTHS);
-  buildCol(yrCol, Array.from({length:YEAR_END-YEAR_START+1},(_,i)=>String(YEAR_START+i)));
+  const start = isoParts(val || todayStr);
   document.getElementById('picker-title').textContent = title || 'Select Date';
   const overlay = document.getElementById('picker-overlay');
   overlay.hidden = false;
+  [dayCol, moCol, yrCol].forEach(c => { c._key = null; });
+  syncCols(start.y, start.m, start.d);
   requestAnimationFrame(() => {
-    dayCol.scrollTop = (d-1)*ITEM_H;
-    moCol.scrollTop = m*ITEM_H;
-    yrCol.scrollTop = Math.max(0,y-YEAR_START)*ITEM_H;
+    syncCols(start.y, start.m, start.d);
     requestAnimationFrame(() => overlay.classList.add('open'));
   });
 }
 
 function closePicker(save) {
   if (save) {
-    const m=Math.max(0,Math.min(11,getIdx(moCol)));
-    const y=Math.max(YEAR_START,Math.min(YEAR_END,YEAR_START+getIdx(yrCol)));
-    // The day column always lists 31; snap e.g. 31 Feb to the month's last day instead of rolling into March.
-    const d=Math.max(1,Math.min(new Date(y, m+1, 0).getDate(),getIdx(dayCol)+1));
-    const dateStr = `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    let y = getVal(yrCol), m = getVal(moCol);
+    let d = Math.min(getVal(dayCol), new Date(y, m + 1, 0).getDate());
+    let dateStr = `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    // Done tapped before the wheels re-synced after a scroll: pull the date back inside the limits.
     const L = pickerLimits;
-    const err = L && L.min && dateStr < L.min ? L.minMsg : L && L.max && dateStr > L.max ? L.maxMsg : null;
-    if (err) {
-      const e = document.getElementById('picker-error');
-      e.textContent = err; e.hidden = false;
-      return;
-    }
+    if (L && L.min && dateStr < L.min) dateStr = L.min;
+    if (L && L.max && dateStr > L.max) dateStr = L.max;
+    ({ y, m, d } = isoParts(dateStr));
     document.getElementById(pickerTarget).value = dateStr;
     const btn = document.getElementById(pickerTarget+'-btn');
     btn.querySelector('span').textContent = formatDisplay(d,m,y);
@@ -1951,22 +1962,28 @@ function udhariSetType(lid, type) {
   refreshLoan(lid);
 }
 
-// A repayment can't predate its loan, so the loan date can't move past its earliest repayment.
+// Every repayment must fall between its loan date and the settlement date, so each picker
+// only offers dates that keep that true for the dates already entered.
 function pickLoanDate(lid) {
-  const dates = Object.values(udhariLoans[lid].repayments).map(r => r.date).filter(Boolean).sort();
-  const max = dates[0];
+  const reps = Object.values(udhariLoans[lid].repayments).map(r => r.date).filter(Boolean).sort();
+  const max = [reps[0], udhariSettle()].filter(Boolean).sort()[0];
   openPicker(`ul-from-${lid}`, 'Given Date', () => {
     udhariLoans[lid].fromVal = document.getElementById(`ul-from-${lid}`).value;
     refreshLoan(lid);
-  }, max ? { max, maxMsg: `Loan date can't be after a repayment (${billDate(max)})` } : null);
+  }, { max });
 }
 
 function pickRepayDate(lid, rid) {
-  const min = udhariLoans[lid].fromVal;
   openPicker(`ur-date-${rid}`, 'Date Paid', () => {
     udhariLoans[lid].repayments[rid].date = document.getElementById(`ur-date-${rid}`).value;
     refreshLoan(lid);
-  }, min ? { min, minMsg: `Repayment can't be before the loan date (${billDate(min)})` } : null);
+  }, { min: udhariLoans[lid].fromVal || undefined, max: udhariSettle() });
+}
+
+function pickSettleDate() {
+  const dates = Object.values(udhariLoans).flatMap(l =>
+    [l.fromVal, ...Object.values(l.repayments).map(r => r.date)]).filter(Boolean).sort();
+  openPicker('multi-settle', 'Settlement Date', updateAllLoans, dates.length ? { min: dates[dates.length - 1] } : null);
 }
 
 function calcUdhariLoan(lid) {
@@ -2200,11 +2217,13 @@ function udhariRemoveLoan(lid) {
 
 function udhariAddRepayment(lid) {
   const rid = ++udhariRepayId;
-  udhariLoans[lid].repayments[rid] = {amount:0, date:todayStr};
+  const loanDate = udhariLoans[lid].fromVal, settle = udhariSettle();
+  const repDate = loanDate && todayStr < loanDate ? loanDate : todayStr > settle ? settle : todayStr;
+  udhariLoans[lid].repayments[rid] = {amount:0, date:repDate};
   const container = document.getElementById('ul-reps-'+lid);
   const loanNum = getLoanIdx(lid);
   const repNum = container.querySelectorAll('.udhari-rep-row').length+1;
-  const todayDisplay = formatDisplay(today.getDate(), today.getMonth(), today.getFullYear());
+  const rp = isoParts(repDate), todayDisplay = formatDisplay(rp.d, rp.m, rp.y);
   const row = document.createElement('div');
   row.className = 'udhari-rep-row';
   row.id = 'udhari-rep-'+rid;
@@ -2225,7 +2244,7 @@ function udhariAddRepayment(lid) {
         <button class="date-btn has-value" id="ur-date-${rid}-btn" onclick="pickRepayDate(${lid},${rid})">
           <span>${todayDisplay}</span>${CAL_SVG}
         </button>
-        <input type="hidden" id="ur-date-${rid}" value="${todayStr}">
+        <input type="hidden" id="ur-date-${rid}" value="${repDate}">
       </div>
     </div>
     <div class="multi-loan-result" id="udhari-rres-${rid}">
