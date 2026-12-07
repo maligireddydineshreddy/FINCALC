@@ -932,6 +932,28 @@ body::before {
     </div>
     <div class="tile-arrow"><svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></div>
   </div>
+
+  <div class="service-tile" data-open="sip">
+    <div class="tile-icon">
+      <svg viewBox="0 0 24 24"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+    </div>
+    <div class="tile-text">
+      <div class="tile-name">SIP Calculator</div>
+      <div class="tile-desc">Growth of a monthly mutual fund investment</div>
+    </div>
+    <div class="tile-arrow"><svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></div>
+  </div>
+
+  <div class="service-tile" data-open="fd">
+    <div class="tile-icon">
+      <svg viewBox="0 0 24 24"><line x1="3" y1="22" x2="21" y2="22"/><line x1="6" y1="18" x2="6" y2="11"/><line x1="10" y1="18" x2="10" y2="11"/><line x1="14" y1="18" x2="14" y2="11"/><line x1="18" y1="18" x2="18" y2="11"/><polygon points="12 2 20 7 4 7"/></svg>
+    </div>
+    <div class="tile-text">
+      <div class="tile-name">FD Calculator</div>
+      <div class="tile-desc">Maturity value of a fixed deposit</div>
+    </div>
+    <div class="tile-arrow"><svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></div>
+  </div>
 </div>
 
 <main class="main">
@@ -978,6 +1000,111 @@ body::before {
       <div class="tile"><div class="tile-label">Interest %</div><div class="tile-value positive" id="emi-pct-tile">—</div></div>
     </div>
     <div id="emi-placeholder" class="card" style="text-align:center;padding:28px 20px;color:var(--fg-muted);font-size:13px;">Enter loan details above to see your EMI</div>
+  </div>
+
+  <div class="tab-panel" id="tab-sip">
+    <div class="card">
+      <div class="field">
+        <label class="field-label" for="sip-amount">Monthly Investment</label>
+        <div class="input-wrap">
+          <span class="input-prefix">₹</span>
+          <input class="text-input has-prefix" type="text" id="sip-amount" inputmode="decimal" autocomplete="off">
+        </div>
+      </div>
+      <div class="card-divider"></div>
+      <div class="field-row">
+        <div class="field">
+          <label class="field-label" for="sip-rate">Expected Return (% p.a.)</label>
+          <div class="input-wrap">
+            <input class="text-input has-suffix" type="number" id="sip-rate" min="0" step="0.01" inputmode="decimal">
+            <span class="input-suffix">%</span>
+          </div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="sip-years">Period (years)</label>
+          <div class="input-wrap">
+            <input class="text-input" type="number" id="sip-years" min="1" inputmode="numeric">
+          </div>
+        </div>
+      </div>
+      <div class="card-divider"></div>
+      <button class="calc-btn" id="sip-calc-btn">Calculate</button>
+    </div>
+    <div class="result-card" id="sip-result-card" hidden>
+      <div class="result-inner">
+        <div class="result-eyebrow">Maturity Value</div>
+        <div class="result-big" id="sip-value">—</div>
+        <div class="result-sub" id="sip-sub"></div>
+      </div>
+    </div>
+    <div class="breakdown-grid" id="sip-breakdown" hidden>
+      <div class="tile"><div class="tile-label">Amount Invested</div><div class="tile-value accent" id="sip-inv-tile">—</div></div>
+      <div class="tile"><div class="tile-label">Estimated Returns</div><div class="tile-value positive" id="sip-ret-tile">—</div></div>
+      <div class="tile"><div class="tile-label">Total Value</div><div class="tile-value" id="sip-tot-tile">—</div></div>
+      <div class="tile"><div class="tile-label">Wealth Gain</div><div class="tile-value positive" id="sip-x-tile">—</div></div>
+    </div>
+    <div id="sip-placeholder" class="card" style="text-align:center;padding:28px 20px;color:var(--fg-muted);font-size:13px;">Enter SIP details above to see projected growth</div>
+  </div>
+
+  <div class="tab-panel" id="tab-fd">
+    <div class="card">
+      <div class="field">
+        <label class="field-label" for="fd-principal">Deposit Amount</label>
+        <div class="input-wrap">
+          <span class="input-prefix">₹</span>
+          <input class="text-input has-prefix" type="text" id="fd-principal" inputmode="decimal" autocomplete="off">
+        </div>
+      </div>
+      <div class="card-divider"></div>
+      <div class="field">
+        <label class="field-label" for="fd-rate">Interest Rate (% p.a.)</label>
+        <div class="input-wrap">
+          <input class="text-input has-suffix" type="number" id="fd-rate" min="0" step="0.01" inputmode="decimal">
+          <span class="input-suffix">%</span>
+        </div>
+      </div>
+      <div class="card-divider"></div>
+      <div class="field-row">
+        <div class="field">
+          <label class="field-label" for="fd-years">Years</label>
+          <div class="input-wrap">
+            <input class="text-input" type="number" id="fd-years" min="0" inputmode="numeric">
+          </div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="fd-months">Months</label>
+          <div class="input-wrap">
+            <input class="text-input" type="number" id="fd-months" min="0" max="11" inputmode="numeric">
+          </div>
+        </div>
+      </div>
+      <div class="card-divider"></div>
+      <div class="field">
+        <span class="field-label">Compounding</span>
+        <div class="toggle-wrap" id="fd-freq">
+          <button class="toggle-opt" data-freq="12">Monthly</button>
+          <button class="toggle-opt active" data-freq="4">Quarterly</button>
+          <button class="toggle-opt" data-freq="2">Half-yearly</button>
+          <button class="toggle-opt" data-freq="1">Yearly</button>
+        </div>
+      </div>
+      <div class="card-divider"></div>
+      <button class="calc-btn" id="fd-calc-btn">Calculate</button>
+    </div>
+    <div class="result-card" id="fd-result-card" hidden>
+      <div class="result-inner">
+        <div class="result-eyebrow">Maturity Amount</div>
+        <div class="result-big" id="fd-value">—</div>
+        <div class="result-sub" id="fd-sub"></div>
+      </div>
+    </div>
+    <div class="breakdown-grid" id="fd-breakdown" hidden>
+      <div class="tile"><div class="tile-label">Deposit</div><div class="tile-value accent" id="fd-p-tile">—</div></div>
+      <div class="tile"><div class="tile-label">Interest Earned</div><div class="tile-value positive" id="fd-i-tile">—</div></div>
+      <div class="tile"><div class="tile-label">Maturity Amount</div><div class="tile-value" id="fd-t-tile">—</div></div>
+      <div class="tile"><div class="tile-label">Effective Yield</div><div class="tile-value positive" id="fd-y-tile">—</div></div>
+    </div>
+    <div id="fd-placeholder" class="card" style="text-align:center;padding:28px 20px;color:var(--fg-muted);font-size:13px;">Enter deposit details above to see maturity amount</div>
   </div>
 
   <div class="tab-panel" id="tab-interest">
@@ -1221,7 +1348,7 @@ document.getElementById('themeBtn').addEventListener('click', () => {
 
 const homePanel = document.getElementById('homePanel');
 const backBtn = document.getElementById('backBtn');
-const tileNames = { interest: 'Interest', emi: 'EMI Calculator', loan: 'Loan Compare', multi: 'Multiple Interests' };
+const tileNames = { interest: 'Interest', emi: 'EMI Calculator', loan: 'Loan Compare', multi: 'Multiple Interests', sip: 'SIP Calculator', fd: 'FD Calculator' };
 
 function openService(tab) {
   homePanel.style.display = 'none';
@@ -1308,6 +1435,69 @@ function calcEMI() {
 
 document.getElementById('emi-calc-btn').addEventListener('click', calcEMI);
 ['emi-principal','emi-rate','emi-tenure'].forEach(id => document.getElementById(id).addEventListener('keydown', e => { if(e.key==='Enter') calcEMI(); }));
+
+attachCommaInput('sip-amount');
+
+// Instalment paid at the start of each month, as Indian AMCs quote it.
+function calcSIP() {
+  const P = parseAmt('sip-amount');
+  const rateVal = parseFloat(document.getElementById('sip-rate').value);
+  const years = parseInt(document.getElementById('sip-years').value);
+  const valid = P > 0 && rateVal >= 0 && years > 0;
+  setHidden('sip-result-card', !valid); setHidden('sip-breakdown', !valid); setHidden('sip-placeholder', valid);
+  if (!valid) return;
+  const i = rateVal / 100 / 12, n = years * 12;
+  const value = i === 0 ? P * n : P * ((Math.pow(1 + i, n) - 1) / i) * (1 + i);
+  const invested = P * n;
+  document.getElementById('sip-value').textContent = fmt(value);
+  document.getElementById('sip-sub').textContent = `${fmt(P)}/month for ${years} year${years===1?'':'s'} · ${rateVal}% p.a.`;
+  document.getElementById('sip-inv-tile').textContent = fmt(invested);
+  document.getElementById('sip-ret-tile').textContent = fmt(value - invested);
+  document.getElementById('sip-tot-tile').textContent = fmt(value);
+  document.getElementById('sip-x-tile').textContent = (value / invested).toFixed(2) + '×';
+}
+
+document.getElementById('sip-calc-btn').addEventListener('click', calcSIP);
+['sip-amount','sip-rate','sip-years'].forEach(id => document.getElementById(id).addEventListener('keydown', e => { if(e.key==='Enter') calcSIP(); }));
+
+attachCommaInput('fd-principal');
+let fdFreq = 4;
+
+document.querySelectorAll('#fd-freq .toggle-opt').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#fd-freq .toggle-opt').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    fdFreq = +btn.dataset.freq;
+    if (!document.getElementById('fd-result-card').hidden) calcFD();
+  });
+});
+
+function calcFD() {
+  const P = parseAmt('fd-principal');
+  const rateVal = parseFloat(document.getElementById('fd-rate').value);
+  const years = parseInt(document.getElementById('fd-years').value) || 0;
+  const months = parseInt(document.getElementById('fd-months').value) || 0;
+  const t = years + months / 12;
+  const valid = P > 0 && rateVal >= 0 && t > 0;
+  setHidden('fd-result-card', !valid); setHidden('fd-breakdown', !valid); setHidden('fd-placeholder', valid);
+  if (!valid) return;
+  const r = rateVal / 100;
+  const A = P * Math.pow(1 + r / fdFreq, fdFreq * t);
+  const yieldPct = (Math.pow(1 + r / fdFreq, fdFreq) - 1) * 100;
+  const freqName = { 12: 'monthly', 4: 'quarterly', 2: 'half-yearly', 1: 'yearly' }[fdFreq];
+  const parts = [];
+  if (years) parts.push(`${years} year${years===1?'':'s'}`);
+  if (months) parts.push(`${months} month${months===1?'':'s'}`);
+  document.getElementById('fd-value').textContent = fmtDec(A);
+  document.getElementById('fd-sub').textContent = `${parts.join(' ')} · ${rateVal}% p.a. compounded ${freqName}`;
+  document.getElementById('fd-p-tile').textContent = fmt(P);
+  document.getElementById('fd-i-tile').textContent = fmt(A - P);
+  document.getElementById('fd-t-tile').textContent = fmt(A);
+  document.getElementById('fd-y-tile').textContent = yieldPct.toFixed(2) + '%';
+}
+
+document.getElementById('fd-calc-btn').addEventListener('click', calcFD);
+['fd-principal','fd-rate','fd-years','fd-months'].forEach(id => document.getElementById(id).addEventListener('keydown', e => { if(e.key==='Enter') calcFD(); }));
 
 const ITEM_H = 44;
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
