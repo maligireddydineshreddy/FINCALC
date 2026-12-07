@@ -1606,9 +1606,10 @@ function openPicker(fieldId, title, onSave) {
 
 function closePicker(save) {
   if (save) {
-    const d=Math.max(1,Math.min(31,getIdx(dayCol)+1));
     const m=Math.max(0,Math.min(11,getIdx(moCol)));
     const y=Math.max(YEAR_START,Math.min(YEAR_END,YEAR_START+getIdx(yrCol)));
+    // The day column always lists 31; snap e.g. 31 Feb to the month's last day instead of rolling into March.
+    const d=Math.max(1,Math.min(new Date(y, m+1, 0).getDate(),getIdx(dayCol)+1));
     const dateStr = `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
     document.getElementById(pickerTarget).value = dateStr;
     const btn = document.getElementById(pickerTarget+'-btn');
