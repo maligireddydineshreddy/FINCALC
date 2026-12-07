@@ -881,6 +881,7 @@ body::before {
           <div class="toggle-wrap">
             <button class="toggle-opt" data-type="simple" id="toggle-simple">Simple</button>
             <button class="toggle-opt active" data-type="compound" id="toggle-compound">Compound yearly</button>
+            <button class="toggle-opt" data-type="none" id="toggle-none">No interest</button>
           </div>
         </div>
         <div class="field">
@@ -1056,7 +1057,7 @@ body::before {
         <div class="udhari-sum-row"><span>Principal</span><span id="udhari-sum-p">—</span></div>
         <div class="udhari-sum-row"><span>Interest</span><span id="udhari-sum-i">—</span></div>
         <div class="udhari-sum-row udhari-sum-bold"><span>Total</span><span id="udhari-sum-t">—</span></div>
-        <div class="udhari-sum-row negative"><span>Paid back</span><span id="udhari-sum-repaid">—</span></div>
+        <div class="udhari-sum-row negative"><span>Repaid (incl. credit)</span><span id="udhari-sum-repaid">—</span></div>
         <div class="udhari-sum-row udhari-sum-bold"><span>Balance</span><span id="udhari-sum-balance">—</span></div>
         <div class="udhari-sum-row"><span>Balance, whole rupees</span><span id="udhari-sum-rounded">—</span></div>
       </div>
@@ -1323,8 +1324,8 @@ document.getElementById('rate-yearly').addEventListener('click', () => {
 
 // Calendar-based period decomposition (matches reference app algorithm)
 function calcPeriod(d1, d2) {
-  let gd=d1.getDate(), gm=d1.getMonth()+1, gy=d1.getFullYear();
-  let rd=d2.getDate(), rm=d2.getMonth()+1, ry=d2.getFullYear();
+  let gd=Math.min(d1.getDate(),30), gm=d1.getMonth()+1, gy=d1.getFullYear();
+  let rd=Math.min(d2.getDate(),30), rm=d2.getMonth()+1, ry=d2.getFullYear();
   let days = rd - gd;
   if (days < 0) { days += 30; rm--; }
   let months = rm - gm;
@@ -1450,15 +1451,19 @@ function udhariSettle() {
   return document.getElementById('multi-settle').value || todayStr;
 }
 
-// Interest = FLOOR(outstanding principal / 100) × rate × days/30 on a 30/360 calendar;
-// yearly compounding on loan anniversaries; repayments clear interest, then principal.
+// Interest = FLOOR(principal / 100) × rate × days/30 on a 30/360 calendar (days capped at 30);
+// outstanding-balance method: principal interest runs on the full original amount; each repayment
+// earns its own independent interest credit from its payment date to the settlement date.
 function parseISO(s) { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); }
 function toISO(t) { return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`; }
 
-function calcDays(d1, d2) {
-  const {years, months, days} = calcPeriod(d1, d2);
-  return years*360 + months*30 + days;
+// 30/360 day count: cap both day-of-month values at 30 per the spec
+function days360(d1, d2) {
+  return (d2.getFullYear() - d1.getFullYear()) * 360
+       + (d2.getMonth() - d1.getMonth()) * 30
+       + Math.min(d2.getDate(), 30) - Math.min(d1.getDate(), 30);
 }
+function calcDays(d1, d2) { return days360(d1, d2); }
 
 function periodLabel(d1, d2) {
   const {years, months, days} = calcPeriod(d1, d2);
@@ -1489,71 +1494,100 @@ function calcUdhariLoan(lid) {
   return runLedger(d, udhariSettle());
 }
 
-// Shared by the Interest and Multi tabs. d = {P, rate (% per month), type, fromVal, repayments}
+// Outstanding-balance method shared by the Interest and Multi tabs.
+// d = {P, rate (% per month), type ('simple'|'compound'|'none'), fromVal (ISO), repayments}
+// Net outstanding = (principal + principal_interest) − Σ(repayment + its_interest)
 function runLedger(d, settleISO) {
   const L = parseISO(d.fromVal), S = parseISO(settleISO);
-  if (S <= L) return null;
+  if (days360(L, S) <= 0) return null;
 
-  let principal = d.P, accrued = 0, totalInterest = 0, totalPaid = 0;
-  // periodStart: latest anniversary or payment, i.e. where the current interest due began
-  let last = L, periodStart = L, annivNo = 1;
-  const caps = [], pays = {}, flags = {};
-  // Interest only on complete ₹100s; snap to paise first so float noise can't drop a hundred
   const hundreds = A => Math.floor(Math.round(A * 100) / 10000);
-  const interestBetween = (a, b) => hundreds(principal) * d.rate * calcDays(a, b) / 30;
-  const nextAnniv = () => new Date(L.getFullYear() + annivNo, L.getMonth(), L.getDate());
 
-  function accrueTo(t) {
-    if (d.type === 'compound') {
-      for (let a = nextAnniv(); a <= t; a = nextAnniv()) {
-        const i = interestBetween(last, a);
-        accrued += i; totalInterest += i;
-        caps.push({date: toISO(a), added: accrued, yearInterest: i, principalAfter: principal + accrued});
-        principal += accrued; accrued = 0; last = a; periodStart = a; annivNo++;
-      }
+  // Interest on `amount` over `totalDays` days; compound: 360-day periods, then remainder
+  function entryInterest(amount, totalDays) {
+    if (totalDays <= 0 || d.type === 'none') return { interest: 0, steps: [] };
+    if (d.type === 'simple') {
+      const i = hundreds(amount) * d.rate * totalDays / 30;
+      return { interest: i, steps: [] };
     }
-    const i = interestBetween(last, t);
-    accrued += i; totalInterest += i; last = t;
+    const full = Math.floor(totalDays / 360), rem = totalDays - full * 360;
+    let running = amount, totalI = 0;
+    const steps = [];
+    for (let yr = 1; yr <= full; yr++) {
+      const yI = hundreds(running) * d.rate * 12;
+      totalI += yI; running += yI;
+      steps.push({ type: 'year', num: yr, interest: yI, principalAfter: running });
+    }
+    if (rem > 0) {
+      const rI = hundreds(running) * d.rate * rem / 30;
+      totalI += rI;
+      steps.push({ type: 'rem', days: rem, interest: rI });
+    }
+    return { interest: totalI, steps };
   }
+
+  // Principal
+  const totalDays = days360(L, S);
+  const { interest: principalInterest, steps: principalSteps } = entryInterest(d.P, totalDays);
+  const principalTotal = d.P + principalInterest;
+
+  // Repayments
+  const repaymentResults = {}, flags = {};
+  let totalRepaid = 0, totalRepaidInterest = 0;
 
   const reps = Object.entries(d.repayments)
     .filter(([, r]) => r.amount > 0 && r.date)
-    .map(([rid, r]) => ({rid: +rid, amount: r.amount, date: r.date}))
+    .map(([rid, r]) => ({ rid: +rid, amount: r.amount, date: r.date }))
     .sort((a, b) => a.date.localeCompare(b.date));
 
   reps.forEach(rep => {
-    const t = parseISO(rep.date);
-    if (t <= L) { flags[rep.rid] = 'Paid on or before the loan date, not counted'; return; }
-    if (t > S) { flags[rep.rid] = 'Paid after the settlement date, not counted'; return; }
-    accrueTo(t);
-    const from = periodStart;
-    const due = accrued;
-    const toInterest = Math.min(rep.amount, accrued);
-    accrued -= toInterest;
-    const toPrincipal = Math.min(rep.amount - toInterest, principal);
-    principal -= toPrincipal;
-    const excess = rep.amount - toInterest - toPrincipal;
-    totalPaid += toInterest + toPrincipal;
-    pays[rep.rid] = {rid: rep.rid, amount: rep.amount, date: rep.date, from: toISO(from), period: periodLabel(from, t),
-                     due, toInterest, toPrincipal, principalAfter: principal, interestLeft: accrued,
-                     excess: excess > 0.005 ? excess : 0};
-    if (excess > 0.005) flags[rep.rid] = `${fmtAmt(excess)} more than was owed, not applied`;
-    periodStart = t;
+    const repDate = parseISO(rep.date);
+    let fromISO = rep.date, flagMsg = null;
+
+    // Repayment predates loan start → use loan start as effective date
+    if (days360(repDate, L) > 0) {
+      fromISO = d.fromVal;
+      flagMsg = 'Paid before loan date — interest credited from loan start';
+    }
+
+    // Repayment after calc date → included with zero interest
+    if (days360(S, repDate) > 0) {
+      const pLabel = periodLabel(parseISO(fromISO), S);
+      repaymentResults[rep.rid] = {
+        amount: rep.amount, date: rep.date, fromISO, toISO: settleISO,
+        pDays: 0, pLabel, interest: 0, steps: [],
+        flag: 'Paid after settlement date — no interest credit'
+      };
+      flags[rep.rid] = 'Paid after settlement date — no interest credit';
+      totalRepaid += rep.amount;
+      return;
+    }
+
+    const repDays = days360(parseISO(fromISO), S);
+    const { interest: repI, steps: repSteps } = entryInterest(rep.amount, repDays);
+    const pLabel = periodLabel(parseISO(fromISO), S);
+    repaymentResults[rep.rid] = {
+      amount: rep.amount, date: rep.date, fromISO, toISO: settleISO,
+      pDays: repDays, pLabel, interest: repI, steps: repSteps, flag: flagMsg
+    };
+    if (flagMsg) flags[rep.rid] = flagMsg;
+    totalRepaid += rep.amount;
+    totalRepaidInterest += repI;
   });
 
-  const beforeFinal = totalInterest, capsBefore = caps.length;
-  accrueTo(S);
-  // Interest after the last payment, split at any anniversaries crossed on the way to settlement
-  const finalStart = caps.length > capsBefore ? parseISO(caps[caps.length-1].date) : periodStart;
-  const finalFrom = toISO(finalStart);
-  const finalPeriod = periodLabel(finalStart, S);
+  const repaidTotal = totalRepaid + totalRepaidInterest;
+  const netOutstanding = principalTotal - repaidTotal;
+
   return {
-    P: d.P, rate: d.rate, type: d.type, fromVal: d.fromVal,
-    totalPeriod: periodLabel(L, S), caps, pays, flags,
-    payOrder: reps.map(r => r.rid).filter(rid => pays[rid]),
-    finalFrom, finalPeriod,
-    finalInterest: caps.length > capsBefore ? accrued : totalInterest - beforeFinal,
-    totalInterest, totalPaid, principal, interestLeft: accrued, owed: principal + accrued
+    P: d.P, rate: d.rate, type: d.type, fromVal: d.fromVal, settleISO,
+    totalPeriod: periodLabel(L, S),
+    principalSteps, principalInterest, principalTotal,
+    repaymentResults, totalRepaid, totalRepaidInterest, repaidTotal,
+    netOutstanding, isOverpaid: netOutstanding < -0.005,
+    totalInterest: principalInterest,  // alias for Interest tab
+    totalPaid: totalRepaid,            // alias for grand summary
+    owed: netOutstanding,              // alias for compat
+    flags
   };
 }
 
@@ -1566,22 +1600,25 @@ function refreshLoan(lid) {
   if (!result) {
     resDiv.innerHTML = empty;
   } else {
+    const isCls = result.isOverpaid ? 'warning' : '';
+    const iLbl = result.isOverpaid ? 'Overpaid' : 'Net owed';
     resDiv.innerHTML =
-      item(`Interest (${result.totalPeriod})`, fmtAmt(result.totalInterest), 'positive') +
-      (result.totalPaid ? item('Paid back', fmtAmt(result.totalPaid)) : '') +
-      item('Owed', fmtAmt(result.owed));
+      item(`Interest (${result.totalPeriod})`, fmtAmt(result.principalInterest), 'positive') +
+      (result.totalRepaid > 0 ? item('Repaid (incl. credit)', '− ' + fmtAmt(result.repaidTotal)) : '') +
+      item(iLbl, fmtDec(result.netOutstanding), isCls);
   }
   Object.keys(udhariLoans[lid].repayments).forEach(rid => {
     const rDiv = document.getElementById('udhari-rres-'+rid);
     if (!rDiv) return;
-    const p = result && result.pays[rid], flag = result && result.flags[rid];
-    let html = p
-      ? item(`Interest due (${p.period})`, fmtAmt(p.due)) +
-        item('To interest', fmtAmt(p.toInterest)) +
-        item('To principal', fmtAmt(p.toPrincipal)) +
-        item('Principal left', fmtAmt(p.principalAfter)) +
-        (p.interestLeft > 0.005 ? item('Interest still unpaid', fmtAmt(p.interestLeft)) : '')
-      : (flag ? '' : empty);
+    const rr = result && result.repaymentResults && result.repaymentResults[+rid];
+    const flag = result && result.flags && result.flags[+rid];
+    if (!result || !rr) {
+      rDiv.innerHTML = flag ? `<div class="udhari-flag">${flag}</div>` : empty;
+      return;
+    }
+    let html = item('Amount paid', fmtAmt(rr.amount));
+    html += item(`Interest credit (${rr.pLabel})`, fmtAmt(rr.interest));
+    html += item('Total credit', fmtAmt(rr.amount + rr.interest));
     if (flag) html += `<div class="udhari-flag">${flag}</div>`;
     rDiv.innerHTML = html;
   });
@@ -1645,6 +1682,7 @@ function udhariAddLoan() {
         <div class="toggle-wrap">
           <button class="toggle-opt" data-mode="simple" onclick="udhariSetType(${lid},'simple')">Simple</button>
           <button class="toggle-opt active" data-mode="compound" onclick="udhariSetType(${lid},'compound')">Compound yearly</button>
+          <button class="toggle-opt" data-mode="none" onclick="udhariSetType(${lid},'none')">No interest</button>
         </div>
       </div>
       <div class="field">
@@ -1730,13 +1768,14 @@ function udhariRemoveRepayment(rid, lid) {
 }
 
 function udhariTotals() {
-  let principal=0, interest=0, paid=0, owed=0, count=0;
+  let principal=0, interest=0, paidCredit=0, net=0, count=0;
   Object.values(udhariResults).forEach(r => {
     if (!r) return;
-    principal+=r.P; interest+=r.totalInterest; paid+=r.totalPaid; owed+=r.owed; count++;
+    principal+=r.P; interest+=r.principalInterest;
+    paidCredit+=r.repaidTotal; net+=r.netOutstanding; count++;
   });
-  const balance2 = round2(owed);
-  return {principal, interest, paid, count, balance2, balanceWhole: Math.round(balance2)};
+  const balance2 = round2(net);
+  return {principal, interest, paid: paidCredit, count, balance2, balanceWhole: Math.round(balance2)};
 }
 
 function updateGrandSummary() {
@@ -1791,37 +1830,41 @@ function buildBillHtml(autoPrint) {
     const lid = +el.dataset.lid, r = udhariResults[lid];
     if (!r) return;
     n++;
-    let steps = r.caps.map(c =>
-      ln(`Interest added to principal · ${billDate(c.date)}`, fmtAmt(c.added)) +
-      `<div class="meta">Principal now ${fmtAmt(c.principalAfter)}</div>`).join('');
-    if (r.caps.length || r.payOrder.length)
-      steps += ln(`Interest from ${billDate(r.finalFrom)} (${r.finalPeriod})`, fmtAmt(r.finalInterest));
+    let steps = '';
+    if (r.type === 'compound' && r.principalSteps.length > 1) {
+      r.principalSteps.forEach(s => {
+        if (s.type === 'year')
+          steps += ln(`Interest, year ${s.num}`, fmtAmt(s.interest)) +
+                   `<div class="meta">Principal now ${fmtAmt(s.principalAfter)}</div>`;
+        else if (s.type === 'rem' && s.days > 0)
+          steps += ln(`Interest, remaining ${s.days} days`, fmtAmt(s.interest));
+      });
+    }
+    const typeLbl = r.type === 'compound' ? 'compound yearly' : r.type === 'simple' ? 'simple' : 'no interest';
     const loanCell = `
       <div class="item">
         <div class="ln head"><span class="no">${n}.</span><span class="lb">Loan given</span><span class="am">${fmtAmt(r.P)}</span></div>
         <div class="meta">${billDate(r.fromVal)}</div>
-        <div class="meta">${r.rate}% per month · ${r.type === 'compound' ? 'compound yearly' : 'simple'}</div>
+        <div class="meta">${r.rate}% per month · ${typeLbl}</div>
         ${steps}
-        ${ln(`Total interest (${r.totalPeriod})`, fmtAmt(r.totalInterest), 'gap')}
-        ${r.totalPaid ? ln('Paid back', '− ' + fmtAmt(r.totalPaid)) : ''}
-        ${ln('Owed', fmtAmt(r.owed), 'strong')}
+        ${ln(`Total interest (${r.totalPeriod})`, fmtAmt(r.principalInterest), 'gap')}
+        ${ln('Loan + interest', fmtAmt(r.principalTotal), 'strong')}
+        ${r.totalRepaid > 0 ? ln('Repaid (incl. credit)', '− ' + fmtAmt(r.repaidTotal)) : ''}
+        ${ln(r.isOverpaid ? 'Overpaid' : 'Net owed', fmtDec(r.netOutstanding), r.isOverpaid ? '' : 'strong')}
       </div>`;
     const repIds = Object.keys(udhariLoans[lid].repayments).map(Number)
-      .filter(rid => r.pays[rid] || r.flags[rid])
+      .filter(rid => r.repaymentResults[rid] || r.flags[rid])
       .sort((a, b) => udhariLoans[lid].repayments[a].date.localeCompare(udhariLoans[lid].repayments[b].date));
     let repCell = repIds.length ? '' : `<div class="none">No repayments</div>`;
     repIds.forEach((rid, j) => {
-      const p = r.pays[rid], rep = udhariLoans[lid].repayments[rid], flag = r.flags[rid];
+      const p = r.repaymentResults[rid], rep = udhariLoans[lid].repayments[rid], flag = r.flags[rid];
       repCell += `
         <div class="item">
           <div class="ln head"><span class="no">${n}.${j+1}</span><span class="lb">Paid</span><span class="am">${fmtAmt(rep.amount)}</span></div>
           <div class="meta">${billDate(rep.date)}</div>
-          ${p ? ln(`Interest due (${p.period})`, fmtAmt(p.due)) +
-                ln('To interest', fmtAmt(p.toInterest)) +
-                ln('To principal', fmtAmt(p.toPrincipal)) +
-                ln('Principal left', fmtAmt(p.principalAfter), 'strong') +
-                (p.interestLeft > 0.005 ? ln('Interest still unpaid', fmtAmt(p.interestLeft)) : '') : ''}
-          ${flag ? `<div class="flag">${flag}</div>` : ''}
+          ${p ? ln(`Interest credit (${p.pLabel})`, fmtAmt(p.interest)) +
+                ln('Total credit', fmtAmt(p.amount + p.interest), 'strong') : ''}
+          ${flag ? `<div class="flag">${billEsc(flag)}</div>` : ''}
         </div>`;
     });
     rows += `<div class="row"><div class="cell">${loanCell}</div><div class="cell">${repCell}</div></div>`;
@@ -1892,12 +1935,12 @@ ${rows}
   <div class="t"><span>Principal</span><span>${fmtAmt(tot.principal)}</span></div>
   <div class="t"><span>Interest</span><span>${fmtAmt(tot.interest)}</span></div>
   <div class="t strong"><span>Total</span><span>${fmtAmt(tot.principal + tot.interest)}</span></div>
-  <div class="t"><span>Paid back</span><span>− ${fmtAmt(tot.paid)}</span></div>
+  <div class="t"><span>Repaid (incl. interest credit)</span><span>− ${fmtAmt(tot.paid)}</span></div>
   <div class="t strong"><span>Balance</span><span>${fmtDec(tot.balance2)}</span></div>
   <div class="t"><span>Balance, whole rupees</span><span>${fmt(tot.balanceWhole)}</span></div>
 </div>
 <div class="settle"><div class="settle-date">Settlement · ${billDate(sd)}</div><div class="settle-line">${settleLine}</div></div>
-<div class="foot">Interest is charged on each complete ₹100 of outstanding principal using 30-day months. Repayments clear interest due first, then principal.<br>Generated with FinCalc on ${billDate(todayStr)}</div>
+<div class="foot">Interest accrues on each complete ₹100 of principal using 30-day months (30/360 day count). Each repayment earns an interest credit from its payment date to the settlement date.<br>Generated with FinCalc on ${billDate(todayStr)}</div>
 </div>
 ${autoPrint ? `<script>window.addEventListener('load',function(){(document.fonts?document.fonts.ready:Promise.resolve()).then(function(){setTimeout(function(){window.print();},150);});});<\/script>` : ''}
 </body></html>`;
