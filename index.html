@@ -1396,19 +1396,47 @@ const homePanel = document.getElementById('homePanel');
 const backBtn = document.getElementById('backBtn');
 const tileNames = { interest: 'Interest', emi: 'EMI Calculator', loan: 'Loan Compare', multi: 'Multiple Interests', sip: 'SIP Calculator', fd: 'FD Calculator' };
 
-function openService(tab) {
+function showService(tab) {
   homePanel.style.display = 'none';
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
   document.getElementById('tab-' + tab).classList.add('active');
   backBtn.classList.add('visible');
   document.getElementById('backLabel').textContent = tileNames[tab] || tab;
+  window.scrollTo(0, 0);
 }
 
-function goHome() {
+function showHome() {
   homePanel.style.display = '';
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
   backBtn.classList.remove('visible');
+  window.scrollTo(0, 0);
 }
+
+// Each calculator is its own history entry (#sip, #fd, …) so the browser's
+// back button and swipe-back gestures return to the home page instead of leaving the site.
+function openService(tab) {
+  showService(tab);
+  history.pushState({ tab }, '', '#' + tab);
+}
+
+function goHome() {
+  if (history.state && history.state.tab) history.back();
+  else showHome();
+}
+
+window.addEventListener('popstate', () => {
+  const tab = location.hash.slice(1);
+  if (tileNames[tab]) showService(tab); else showHome();
+});
+
+// A direct link or reload on #sip gets a home entry underneath, so back still lands on home.
+(function () {
+  const tab = location.hash.slice(1);
+  if (!tileNames[tab]) return;
+  if (history.state && history.state.tab === tab) { showService(tab); return; }
+  history.replaceState(null, '', location.pathname + location.search);
+  openService(tab);
+})();
 
 document.querySelectorAll('.service-tile').forEach(tile => {
   tile.addEventListener('click', () => openService(tile.dataset.open));
