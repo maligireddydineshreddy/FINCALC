@@ -461,6 +461,9 @@ body::before {
 .udhari-loan-heading { font-size: 15px; font-weight: 700; color: var(--fg); flex: 1; }
 .udhari-mode-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .udhari-mode-row .toggle-opt { padding: 6px 14px; font-size: 12px; }
+.stepup-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.stepup-unit .toggle-opt { padding: 3px 12px; font-size: 12px; }
+.stepup-hint { font-size: 12px; color: var(--fg-muted); }
 .udhari-flag { flex-basis: 100%; font-size: 12px; font-weight: 600; color: var(--warning); }
 .udhari-repayments { }
 .udhari-rep-row {
@@ -1055,11 +1058,19 @@ body::before {
       <div id="sip-stepup-wrap">
         <div class="card-divider"></div>
         <div class="field">
-          <label class="field-label" for="sip-stepup">Annual Step-up (optional)</label>
-          <div class="input-wrap">
-            <input class="text-input has-suffix" type="number" id="sip-stepup" min="0" step="0.1" inputmode="decimal" placeholder="0">
-            <span class="input-suffix">%</span>
+          <div class="stepup-head">
+            <label class="field-label" for="sip-stepup">Annual Step-up (optional)</label>
+            <div class="toggle-wrap stepup-unit" id="sip-stepup-unit">
+              <button class="toggle-opt active" data-unit="pct">%</button>
+              <button class="toggle-opt" data-unit="amt">₹</button>
+            </div>
           </div>
+          <div class="input-wrap">
+            <span class="input-prefix" id="sip-stepup-prefix" hidden>₹</span>
+            <input class="text-input has-suffix" type="text" id="sip-stepup" inputmode="decimal" autocomplete="off" placeholder="0">
+            <span class="input-suffix" id="sip-stepup-suffix">%</span>
+          </div>
+          <div class="stepup-hint" id="sip-stepup-hint">Monthly SIP grows by this percent every year</div>
         </div>
       </div>
       <div class="card-divider"></div>
@@ -1487,13 +1498,34 @@ document.querySelectorAll('#sip-mode .toggle-opt').forEach(btn => {
   });
 });
 
+attachCommaInput('sip-stepup');
+let stepUnit = 'pct';
+
+document.querySelectorAll('#sip-stepup-unit .toggle-opt').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#sip-stepup-unit .toggle-opt').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    stepUnit = btn.dataset.unit;
+    const amt = stepUnit === 'amt';
+    const input = document.getElementById('sip-stepup');
+    input.classList.toggle('has-prefix', amt);
+    input.classList.toggle('has-suffix', !amt);
+    setHidden('sip-stepup-prefix', !amt);
+    setHidden('sip-stepup-suffix', amt);
+    document.getElementById('sip-stepup-hint').textContent = amt
+      ? 'This amount is added to the monthly SIP every year'
+      : 'Monthly SIP grows by this percent every year';
+    if (!document.getElementById('sip-result-card').hidden) calcSIP();
+  });
+});
+
 // SIP instalments are paid at the start of each month, as Indian AMCs quote it;
 // lumpsum compounds yearly.
 function calcSIP() {
   const P = parseAmt('sip-amount');
   const rateVal = parseFloat(document.getElementById('sip-rate').value);
   const years = parseInt(document.getElementById('sip-years').value);
-  const stepUp = sipMode === 'sip' ? (parseFloat(document.getElementById('sip-stepup').value) || 0) : 0;
+  const stepUp = sipMode === 'sip' ? parseAmt('sip-stepup') : 0;
   const valid = P > 0 && rateVal >= 0 && years > 0 && stepUp >= 0;
   setHidden('sip-result-card', !valid); setHidden('sip-breakdown', !valid); setHidden('sip-placeholder', valid);
   if (!valid) return;
@@ -1507,11 +1539,13 @@ function calcSIP() {
     const i = rateVal / 100 / 12;
     value = 0; invested = 0;
     for (let m = 0; m < years * 12; m++) {
-      const instalment = P * Math.pow(1 + stepUp / 100, Math.floor(m / 12));
+      const y = Math.floor(m / 12);
+      const instalment = stepUnit === 'amt' ? P + stepUp * y : P * Math.pow(1 + stepUp / 100, y);
       invested += instalment;
       value = (value + instalment) * (1 + i);
     }
-    sub = `${fmt(P)}/month for ${yrs} · ${rateVal}% p.a.` + (stepUp ? ` · ${stepUp}% yearly step-up` : '');
+    const stepLabel = stepUnit === 'amt' ? `+${fmt(stepUp)} every year` : `${stepUp}% yearly step-up`;
+    sub = `${fmt(P)}/month for ${yrs} · ${rateVal}% p.a.` + (stepUp ? ` · ${stepLabel}` : '');
   }
   document.getElementById('sip-value').textContent = fmt(value);
   document.getElementById('sip-sub').textContent = sub;
