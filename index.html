@@ -1004,8 +1004,14 @@ body::before {
 
   <div class="tab-panel" id="tab-sip">
     <div class="card">
+      <div style="margin-bottom:18px;">
+        <div class="toggle-wrap" id="sip-mode">
+          <button class="toggle-opt active" data-mode="sip">SIP</button>
+          <button class="toggle-opt" data-mode="lumpsum">Lumpsum</button>
+        </div>
+      </div>
       <div class="field">
-        <label class="field-label" for="sip-amount">Monthly Investment</label>
+        <label class="field-label" for="sip-amount" id="sip-amount-label">Monthly Investment</label>
         <div class="input-wrap">
           <span class="input-prefix">₹</span>
           <input class="text-input has-prefix" type="text" id="sip-amount" inputmode="decimal" autocomplete="off">
@@ -1024,6 +1030,16 @@ body::before {
           <label class="field-label" for="sip-years">Period (years)</label>
           <div class="input-wrap">
             <input class="text-input" type="number" id="sip-years" min="1" inputmode="numeric">
+          </div>
+        </div>
+      </div>
+      <div id="sip-stepup-wrap">
+        <div class="card-divider"></div>
+        <div class="field">
+          <label class="field-label" for="sip-stepup">Annual Step-up (optional)</label>
+          <div class="input-wrap">
+            <input class="text-input has-suffix" type="number" id="sip-stepup" min="0" step="0.1" inputmode="decimal" placeholder="0">
+            <span class="input-suffix">%</span>
           </div>
         </div>
       </div>
@@ -1438,19 +1454,48 @@ document.getElementById('emi-calc-btn').addEventListener('click', calcEMI);
 
 attachCommaInput('sip-amount');
 
-// Instalment paid at the start of each month, as Indian AMCs quote it.
+let sipMode = 'sip';
+
+document.querySelectorAll('#sip-mode .toggle-opt').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#sip-mode .toggle-opt').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    sipMode = btn.dataset.mode;
+    const lump = sipMode === 'lumpsum';
+    document.getElementById('sip-amount-label').textContent = lump ? 'Total Investment' : 'Monthly Investment';
+    setHidden('sip-stepup-wrap', lump);
+    if (!document.getElementById('sip-result-card').hidden) calcSIP();
+  });
+});
+
+// SIP instalments are paid at the start of each month, as Indian AMCs quote it;
+// lumpsum compounds yearly.
 function calcSIP() {
   const P = parseAmt('sip-amount');
   const rateVal = parseFloat(document.getElementById('sip-rate').value);
   const years = parseInt(document.getElementById('sip-years').value);
-  const valid = P > 0 && rateVal >= 0 && years > 0;
+  const stepUp = sipMode === 'sip' ? (parseFloat(document.getElementById('sip-stepup').value) || 0) : 0;
+  const valid = P > 0 && rateVal >= 0 && years > 0 && stepUp >= 0;
   setHidden('sip-result-card', !valid); setHidden('sip-breakdown', !valid); setHidden('sip-placeholder', valid);
   if (!valid) return;
-  const i = rateVal / 100 / 12, n = years * 12;
-  const value = i === 0 ? P * n : P * ((Math.pow(1 + i, n) - 1) / i) * (1 + i);
-  const invested = P * n;
+  const yrs = `${years} year${years===1?'':'s'}`;
+  let value, invested, sub;
+  if (sipMode === 'lumpsum') {
+    invested = P;
+    value = P * Math.pow(1 + rateVal / 100, years);
+    sub = `${fmt(P)} one-time for ${yrs} · ${rateVal}% p.a.`;
+  } else {
+    const i = rateVal / 100 / 12;
+    value = 0; invested = 0;
+    for (let m = 0; m < years * 12; m++) {
+      const instalment = P * Math.pow(1 + stepUp / 100, Math.floor(m / 12));
+      invested += instalment;
+      value = (value + instalment) * (1 + i);
+    }
+    sub = `${fmt(P)}/month for ${yrs} · ${rateVal}% p.a.` + (stepUp ? ` · ${stepUp}% yearly step-up` : '');
+  }
   document.getElementById('sip-value').textContent = fmt(value);
-  document.getElementById('sip-sub').textContent = `${fmt(P)}/month for ${years} year${years===1?'':'s'} · ${rateVal}% p.a.`;
+  document.getElementById('sip-sub').textContent = sub;
   document.getElementById('sip-inv-tile').textContent = fmt(invested);
   document.getElementById('sip-ret-tile').textContent = fmt(value - invested);
   document.getElementById('sip-tot-tile').textContent = fmt(value);
@@ -1458,7 +1503,7 @@ function calcSIP() {
 }
 
 document.getElementById('sip-calc-btn').addEventListener('click', calcSIP);
-['sip-amount','sip-rate','sip-years'].forEach(id => document.getElementById(id).addEventListener('keydown', e => { if(e.key==='Enter') calcSIP(); }));
+['sip-amount','sip-rate','sip-years','sip-stepup'].forEach(id => document.getElementById(id).addEventListener('keydown', e => { if(e.key==='Enter') calcSIP(); }));
 
 attachCommaInput('fd-principal');
 let fdFreq = 4;
